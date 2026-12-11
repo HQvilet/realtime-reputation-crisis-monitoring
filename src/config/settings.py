@@ -1,0 +1,97 @@
+"""Load and convert environment variables in one place."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+
+from dotenv import load_dotenv
+
+# Load a repository .env once; values already present in the process take precedence.
+load_dotenv()
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_name: str
+    log_level: str
+    kafka_bootstrap_servers: str
+    kafka_raw_topic: str
+    kafka_dead_letter_topic: str
+    kafka_consumer_group: str
+    spark_master: str
+    spark_checkpoint_location: str
+    spark_kafka_starting_offsets: str
+    spark_trigger_interval_seconds: int
+    spark_max_offsets_per_trigger: int
+    postgres_host: str
+    postgres_port: int
+    postgres_db: str
+    postgres_user: str
+    postgres_password: str
+    database_url: str | None
+    grafana_url: str
+    apify_api_token: str | None
+    ingestion_sources_json: str
+    ingestion_spool_path: str
+    ingestion_kafka_retries: int
+    ingestion_kafka_retry_backoff_seconds: float
+    text_analysis_enabled: bool
+    ner_enabled: bool
+    ner_model_name: str
+    phase_b_model_dir: str
+    crisis_threshold_default: float
+    crisis_threshold_sensitive: float
+
+    @classmethod
+    def from_environment(cls) -> "Settings":
+        """Read environment variables and apply application defaults."""
+        return cls(
+            app_name=os.getenv("APP_NAME", "realtime-reputation-crisis-monitoring"),
+            log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
+            kafka_bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+            kafka_raw_topic=os.getenv("KAFKA_RAW_TOPIC", "raw_mentions"),
+            kafka_dead_letter_topic=os.getenv("KAFKA_DEAD_LETTER_TOPIC", "dead_letter"),
+            kafka_consumer_group=os.getenv(
+                "KAFKA_CONSUMER_GROUP", "reputation-spark-consumer"
+            ).strip(),
+            spark_master=os.getenv("SPARK_MASTER", "local[*]"),
+            spark_checkpoint_location=os.getenv(
+                "SPARK_CHECKPOINT_LOCATION", "data/checkpoints/entity-linking"
+            ),
+            spark_kafka_starting_offsets=os.getenv("SPARK_KAFKA_STARTING_OFFSETS", "latest"),
+            spark_trigger_interval_seconds=int(os.getenv("SPARK_TRIGGER_INTERVAL_SECONDS", "15")),
+            spark_max_offsets_per_trigger=int(os.getenv("SPARK_MAX_OFFSETS_PER_TRIGGER", "1000")),
+            postgres_host=os.getenv("POSTGRES_HOST", "localhost"),
+            postgres_port=int(os.getenv("POSTGRES_PORT", "5432")),
+            postgres_db=os.getenv("POSTGRES_DB", "brand_monitor"),
+            postgres_user=os.getenv("POSTGRES_USER", "postgres"),
+            postgres_password=os.getenv("POSTGRES_PASSWORD", "postgres"),
+            database_url=os.getenv("DATABASE_URL") or None,
+            grafana_url=os.getenv("GRAFANA_URL", "http://localhost:3000"),
+            apify_api_token=os.getenv("APIFY_API_TOKEN") or None,
+            ingestion_sources_json=os.getenv("INGESTION_SOURCES_JSON", "[]"),
+            ingestion_spool_path=os.getenv("INGESTION_SPOOL_PATH", "data/ingestion/kafka_spool.sqlite3"),
+            ingestion_kafka_retries=int(os.getenv("INGESTION_KAFKA_RETRIES", "3")),
+            ingestion_kafka_retry_backoff_seconds=float(
+                os.getenv("INGESTION_KAFKA_RETRY_BACKOFF_SECONDS", "1")
+            ),
+            text_analysis_enabled=os.getenv("TEXT_ANALYSIS_ENABLED", "true").strip().lower()
+            not in {"0", "false", "no", "off"},
+            ner_enabled=os.getenv("NER_ENABLED", "true").strip().lower()
+            not in {"0", "false", "no", "off"},
+            ner_model_name=os.getenv(
+                "NER_MODEL_NAME", "Davlan/xlm-roberta-base-ner-hrl"
+            ).strip(),
+            phase_b_model_dir=os.getenv("PHASE_B_MODEL_DIR", "models/phase_b_domain"),
+            crisis_threshold_default=float(
+                os.getenv("CRISIS_THRESHOLD_DEFAULT", "0.50")
+            ),
+            crisis_threshold_sensitive=float(
+                os.getenv("CRISIS_THRESHOLD_SENSITIVE", "0.35")
+            ),
+        )
+
+
+# Importing this module provides one consistent configuration snapshot for the process.
+settings = Settings.from_environment()

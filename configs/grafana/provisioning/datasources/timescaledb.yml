@@ -1,0 +1,21 @@
+# Grafana datasource provisioning.
+# Credentials come from the container environment (see docker-compose.yml) so
+# the same file works locally and in deployment.
+apiVersion: 1
+
+datasources:
+  - name: TimescaleDB
+    uid: timescaledb
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    database: $POSTGRES_DB
+    user: $POSTGRES_USER
+    isDefault: true
+    editable: true
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1500
+      timescaledb: true
+    secureJsonData:
+      password: $POSTGRES_PASSWORD

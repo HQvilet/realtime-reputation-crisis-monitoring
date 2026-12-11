@@ -1,0 +1,150 @@
+services:
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    ports:
+      - "9092:9092"
+    environment:
+      CLUSTER_ID: d3wj798FTquyw4H62c8r1w
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  # One-shot topic bootstrap. Spark's Kafka source fails with
+  # UnknownTopicOrPartitionException (and then restarts in a loop) if
+  # raw_mentions does not exist yet, so create the topics before Spark starts.
+  kafka-init:
+    image: confluentinc/cp-kafka:7.5.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_RAW_TOPIC: ${KAFKA_RAW_TOPIC:-raw_mentions}
+      KAFKA_DEAD_LETTER_TOPIC: ${KAFKA_DEAD_LETTER_TOPIC:-dead_letter}
+    restart: "no"
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        for topic in "$${KAFKA_RAW_TOPIC}" "$${KAFKA_DEAD_LETTER_TOPIC}"; do
+          kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists \
+            --topic "$${topic}" --partitions 1 --replication-factor 1
+        done
+        kafka-topics --bootstrap-server kafka:29092 --list
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.0
+    depends_on:
+      - kafka
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    restart: unless-stopped
+
+  postgres:
+    image: timescale/timescaledb:latest-pg15
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-brand_monitor}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./configs/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d brand_monitor"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  spark:
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_NAME: realtime-reputation-crisis-monitoring
+      LOG_LEVEL: INFO
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_RAW_TOPIC: ${KAFKA_RAW_TOPIC:-raw_mentions}
+      KAFKA_DEAD_LETTER_TOPIC: ${KAFKA_DEAD_LETTER_TOPIC:-dead_letter}
+      # Fixed consumer group so the Spark consumer is easy to spot in Kafka UI.
+      KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-reputation-spark-consumer}
+      SPARK_MASTER: local[*]
+      SPARK_CHECKPOINT_LOCATION: /checkpoints/entity-linking
+      SPARK_KAFKA_STARTING_OFFSETS: ${SPARK_KAFKA_STARTING_OFFSETS:-latest}
+      SPARK_TRIGGER_INTERVAL_SECONDS: ${SPARK_TRIGGER_INTERVAL_SECONDS:-15}
+      SPARK_MAX_OFFSETS_PER_TRIGGER: ${SPARK_MAX_OFFSETS_PER_TRIGGER:-1000}
+      TEXT_ANALYSIS_ENABLED: ${TEXT_ANALYSIS_ENABLED:-true}
+      # NER_ENABLED=false skips the ~1.1 GB transformer download (regex fallback)
+      # and lets the first micro-batch run immediately.
+      NER_ENABLED: ${NER_ENABLED:-true}
+      NER_MODEL_NAME: ${NER_MODEL_NAME:-Davlan/xlm-roberta-base-ner-hrl}
+      PHASE_B_MODEL_DIR: /app/models/phase_b_domain
+      CRISIS_THRESHOLD_DEFAULT: ${CRISIS_THRESHOLD_DEFAULT:-0.50}
+      CRISIS_THRESHOLD_SENSITIVE: ${CRISIS_THRESHOLD_SENSITIVE:-0.35}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-brand_monitor}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - spark_checkpoints:/checkpoints
+      # Cache the HuggingFace NER model so recreating the container does not
+      # re-download ~1.1 GB. HF_HOME=/app/.cache/huggingface in Dockerfile.spark.
+      - hf_cache:/app/.cache/huggingface
+      - ./models:/app/models:ro
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.6.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/reputation-overview.json
+      # Consumed by configs/grafana/provisioning/datasources/timescaledb.yml
+      POSTGRES_DB: ${POSTGRES_DB:-brand_monitor}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  kafka_data:
+  pgdata:
+  spark_checkpoints:
+  hf_cache:
+  grafana_data:

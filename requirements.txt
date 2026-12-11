@@ -1,0 +1,26 @@
+# Core
+pandas
+numpy
+pyyaml
+python-dotenv
+
+# Data + streaming
+kafka-python
+pyspark==4.3.0
+pyarrow
+psycopg2-binary
+
+# NLP
+transformers
+torch
+sentencepiece
+tiktoken
+protobuf>=4.25
+vncorenlp
+rapidfuzz
+onnxruntime
+joblib
+
+# Metrics / testing
+scikit-learn
+pytest

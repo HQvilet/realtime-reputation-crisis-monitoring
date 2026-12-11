@@ -1,0 +1,108 @@
+# syntax=docker/dockerfile:1.7
+# Runtime image for the PySpark Structured Streaming job
+# (src.streaming.spark_job).
+#
+# Flow handled by this container:
+#   Kafka raw_mentions -> validate/dead-letter -> entity linking
+#   -> Phase-B ONNX classifier (sentiment/emotion/crisis/spam)
+#   -> per-post CRS -> TimescaleDB/PostgreSQL upserts
+#
+# Ingestion (src.ingestion) intentionally stays out of this image; it runs on
+# the host and publishes to Kafka.
+#
+# Model weights are NOT baked in: docker compose mounts ./models read-only at
+# /app/models and sets PHASE_B_MODEL_DIR=/app/models/phase_b_domain.
+#
+# BuildKit caches are used for apt, pip and Ivy so that code-only changes
+# (src/configs) do not re-download Python packages.  Build with:
+#   docker compose build spark
+#   DOCKER_BUILDKIT=1 docker build -f Dockerfile.spark -t spark-job .
+
+FROM python:3.11-slim-bookworm
+
+# Spark 4.3.x ships for Scala 2.13 and requires Java 17+.
+ARG SPARK_VERSION=4.3.0
+ARG KAFKA_CONNECTOR=org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0
+# Resolve the Kafka connector into the Ivy cache at build time so container
+# starts do not need Maven Central. Set to "false" for fully offline builds.
+ARG PREFETCH_KAFKA_CONNECTOR=true
+# Optional: bake the ~1.1 GB multilingual NER model into the image instead of
+# downloading it on first use. Keep false to stay slim; Tier 4 falls back to
+# the regex heuristic when the model cannot be downloaded.
+ARG PRELOAD_NER_MODEL=false
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+    PYTHONPATH=/app \
+    HF_HOME=/app/.cache/huggingface \
+    TZ=UTC
+
+# openjdk-17 -> Spark JVM
+# libgomp1   -> OpenMP runtime required by onnxruntime and PyTorch CPU
+# tini       -> PID 1 reaper for the Spark JVM/worker processes
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
+    && apt-get install -y --no-install-recommends \
+        openjdk-17-jre-headless \
+        libgomp1 \
+        tini \
+        ca-certificates
+
+WORKDIR /app
+
+# PyTorch is only used by the Tier-4 NER pipeline in the entity linker. The
+# CPU-only index avoids pulling the CUDA/NVIDIA stack into the image, and it
+# also serves the small pure-Python dependencies torch needs.
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --index-url https://download.pytorch.org/whl/cpu \
+        "torch>=2.6,<3"
+
+# Runtime dependencies of the streaming job:
+#   pyspark/pyarrow/pandas   Kafka source + mapInPandas Arrow batches
+#   psycopg2-binary          batch upserts into TimescaleDB/PostgreSQL
+#   onnxruntime/transformers Phase-B int8 inference + fast XLM-R tokenizer
+#   numpy                    array ops shared by ONNX and pandas
+#   rapidfuzz                fuzzy tier of the 4-tier entity linker
+#   scikit-learn/joblib      Isotonic calibrators (*.pkl artifacts)
+#   sentencepiece/tiktoken   XLM-R tokenizer fallbacks (slow <-> tiktoken)
+#   protobuf                 sentencepiece/tokenizers proto runtime
+COPY requirements.spark.txt /tmp/requirements.spark.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r /tmp/requirements.spark.txt
+
+# Warm the Ivy cache with the Kafka connector used by src/streaming/spark_job.py
+# (SPARK_KAFKA_PACKAGE), then remove Spark's local metastore leftovers.
+# This is a normal layer (not a cache mount) so the resolved jars are baked into
+# the image and container startup does not need Maven Central.
+RUN if [ "$PREFETCH_KAFKA_CONNECTOR" = "true" ]; then \
+        python -c "import sys; \
+from pyspark.sql import SparkSession; \
+s = (SparkSession.builder.master('local[1]') \
+     .appName('prefetch-kafka-connector') \
+     .config('spark.jars.packages', sys.argv[1]) \
+     .config('spark.ui.enabled', 'false') \
+     .getOrCreate()); \
+s.stop()" "$KAFKA_CONNECTOR" \
+        && rm -rf /app/spark-warehouse /app/metastore_db /app/derby.log; \
+    fi
+
+# Optional NER warm-up (same model as src/processing/ner_model.py).
+# No HF cache mount here: when enabled, the downloaded model must remain in the
+# image layer (HF_HOME=/app/.cache/huggingface).
+RUN if [ "$PRELOAD_NER_MODEL" = "true" ]; then \
+        python -c "from transformers import pipeline; \
+pipeline('ner', model='Davlan/xlm-roberta-base-ner-hrl', aggregation_strategy='simple')"; \
+    fi
+
+# Application code. Only the files needed by the Spark job are copied; models
+# come from the read-only bind mount and are excluded via .dockerignore.
+COPY src ./src
+COPY configs/brand_registry.json ./configs/brand_registry.json
+
+RUN mkdir -p /checkpoints /app/data /app/.cache/huggingface /root/.ivy2
+
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python", "-m", "src.streaming.spark_job"]

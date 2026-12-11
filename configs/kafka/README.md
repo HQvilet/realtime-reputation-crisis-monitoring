@@ -1,0 +1,41 @@
+# Kafka and ingestion configuration
+
+Docker Compose runs the single Kafka node in KRaft combined broker/controller mode; ZooKeeper is not used. The cluster ID is fixed in Compose and Kafka metadata/logs persist in the `kafka_data` named volume. Local clients continue to connect to `localhost:9092`.
+
+Kafka UI is available at `http://localhost:8080`. It connects to Kafka over the Compose-only `kafka:29092` internal listener; host tools and the ingestion service use `localhost:9092` through the external listener.
+
+The ingestion service publishes UTF-8 JSON records to `raw_mentions` and malformed records to `dead_letter`. Create these topics before running in environments where broker auto-creation is disabled. The documented retention defaults are 7 days for `raw_mentions` and 14 days for `dead_letter`; topic retention is configured on the Kafka broker, not by the Python producer.
+
+Run the service from the repository root with `python -m src.ingestion.service`. It reads `.env` and publishes with `post_id` as the Kafka key. If Kafka is unavailable, messages are persisted to the SQLite file at `INGESTION_SPOOL_PATH` and sent in order when connectivity returns.
+
+## Configure sources
+
+Set `INGESTION_SOURCES_JSON` to a JSON array. Each source has its own polling interval. Example:
+
+```json
+[
+  {
+    "name": "google-news-apify",
+    "type": "apify",
+    "actor_id": "vendor/actor-name",
+    "platform": "news",
+    "brand_query": "VinFast",
+    "interval_seconds": 900,
+    "wait_for_finish_seconds": 300,
+    "actor_input": { "searchQuery": "VinFast" }
+  },
+  {
+    "name": "local-crawler-export",
+    "type": "jsonl",
+    "path": "data/raw/crawler-export.jsonl",
+    "platform": "news",
+    "interval_seconds": 300
+  }
+]
+```
+
+Apify sources use `APIFY_API_TOKEN`. The JSONL adapter is a simple bridge for crawler tools that export one JSON object per line. To integrate another tool directly, implement `SourceAdapter.fetch_records()` in `src/ingestion/adapters.py` and register it in `build_adapter`.
+
+## Canonical message
+
+The normalized record preserves the `raw_mentions` fields in `docs/data_architecture.md` and adds `source: {adapter, record_id}` provenance. Missing follower counts and verification status remain `null`; missing engagement counters become zero. Invalid records are sent to `dead_letter` with the source, error and original item. Repeated crawls are published so downstream consumers can retain engagement history.

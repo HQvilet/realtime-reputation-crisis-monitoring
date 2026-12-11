@@ -1,0 +1,96 @@
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+
+# ---------------------------------------------------------------------------
+# Virtual environments
+# ---------------------------------------------------------------------------
+.venv/
+venv/
+env/
+ENV/
+
+# ---------------------------------------------------------------------------
+# Environment / secrets
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# ---------------------------------------------------------------------------
+# IDE / editor / OS
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------------------
+# Jupyter
+# ---------------------------------------------------------------------------
+.ipynb_checkpoints/
+*.nbconvert.ipynb
+
+# ---------------------------------------------------------------------------
+# Logs
+# ---------------------------------------------------------------------------
+*.log
+logs/
+
+# ---------------------------------------------------------------------------
+# Local runtime state (ingestion spool, checkpoints, Spark metastore)
+# ---------------------------------------------------------------------------
+data/ingestion/*.sqlite3
+data/ingestion/*.sqlite3-*
+data/samples/*.offset.json
+data/checkpoints/
+spark-warehouse/
+metastore_db/
+derby.log
+*.crc
+
+# Generated analysis output; keep the placeholder file.
+data/processed/*.jsonl
+!data/processed/.gitkeep
+
+# Crawler bookkeeping produced by the notebooks.
+notebooks/seen_urls_state.json
+
+# ---------------------------------------------------------------------------
+# Model binaries (several GB; provisioned out-of-band, not via Git)
+# Keep the small JSON configs so the layout is documented.
+# ---------------------------------------------------------------------------
+models/**/*.pt
+models/**/*.pth
+models/**/*.onnx
+models/**/*.onnx.data
+models/**/*.safetensors
+models/**/*.bin
+models/**/*.pkl
+models/**/*.png
+models/**/tokenizer.json
+models/**/sentencepiece.bpe.model
