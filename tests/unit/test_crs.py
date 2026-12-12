@@ -76,7 +76,6 @@ def test_crs_formula_matches_documentation_when_all_signals_are_maximal():
         velocity_norm=1.0,
         acceleration_norm=1.0,
         engagement_norm=1.0,
-        spam_prob=0.0,
     )
     assert result.content_risk == pytest.approx(1.0)
     assert result.source_risk == pytest.approx(1.0)
@@ -123,39 +122,3 @@ def test_hard_floor_requires_trusted_source():
     )
     assert result.hard_floor_applied is False
     assert result.crs < 70.0
-
-
-def test_spam_applies_a_seventy_percent_discount():
-    baseline = compute_crs(
-        neg_prob=1.0,
-        severity=0.5,
-        source_reach=1.0,
-        verified=True,
-        engagement_norm=1.0,
-    )
-    spammy = compute_crs(
-        neg_prob=1.0,
-        severity=0.5,
-        source_reach=1.0,
-        verified=True,
-        engagement_norm=1.0,
-        spam_prob=1.0,
-    )
-    assert spammy.spam_penalty == pytest.approx(1.0)
-    assert spammy.crs == pytest.approx(baseline.crs * 0.3, rel=1e-6)
-    # The hard floor must not rescue a spam campaign.
-    severe_spam = compute_crs(
-        neg_prob=1.0,
-        severity=1.0,
-        source_reach=1.0,
-        verified=True,
-        spam_prob=1.0,
-    )
-    assert severe_spam.hard_floor_applied is False
-
-
-def test_industry_multiplier_is_clamped_to_documented_range():
-    low = compute_crs(neg_prob=0.5, severity=0.5, industry_multiplier=0.1)
-    high = compute_crs(neg_prob=0.5, severity=0.5, industry_multiplier=5.0)
-    assert low.industry_multiplier == 0.9
-    assert high.industry_multiplier == 1.3

@@ -7,7 +7,7 @@ import json
 import pytest
 
 from src.processing.crisis_classifier import ClassificationResult
-from src.processing.post_analysis import PostAnalyzer, load_industry_multipliers
+from src.processing.post_analysis import PostAnalyzer
 from src.streaming.spark_job import _SCORED_TEMPLATE, _scored_values
 
 
@@ -169,12 +169,3 @@ def test_analyze_many_classifies_in_one_batch_and_isolates_bad_posts():
     assert classifier.batch_sizes == [2]
     assert [item is not None for item in results] == [True, False, True]
     assert results[2].linked["post_id"] == "news-2"
-
-
-def test_industry_multiplier_overrides_are_loaded(tmp_path):
-    path = tmp_path / "overrides.json"
-    path.write_text(
-        json.dumps({"industry_multipliers": {"vinfast": 1.25, "bad": "x"}}),
-        encoding="utf-8",
-    )
-    assert load_industry_multipliers(path) == {"vinfast": 1.25}

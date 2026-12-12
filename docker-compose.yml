@@ -35,13 +35,14 @@ services:
     environment:
       KAFKA_RAW_TOPIC: ${KAFKA_RAW_TOPIC:-raw_mentions}
       KAFKA_DEAD_LETTER_TOPIC: ${KAFKA_DEAD_LETTER_TOPIC:-dead_letter}
+      KAFKA_ALERTS_TOPIC: ${KAFKA_ALERTS_TOPIC:-alerts}
     restart: "no"
     command:
       - /bin/sh
       - -c
       - |
         set -e
-        for topic in "$${KAFKA_RAW_TOPIC}" "$${KAFKA_DEAD_LETTER_TOPIC}"; do
+        for topic in "$${KAFKA_RAW_TOPIC}" "$${KAFKA_DEAD_LETTER_TOPIC}" "$${KAFKA_ALERTS_TOPIC}"; do
           kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists \
             --topic "$${topic}" --partitions 1 --replication-factor 1
         done

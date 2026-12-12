@@ -18,6 +18,7 @@ class Settings:
     kafka_bootstrap_servers: str
     kafka_raw_topic: str
     kafka_dead_letter_topic: str
+    kafka_alerts_topic: str
     kafka_consumer_group: str
     spark_master: str
     spark_checkpoint_location: str
@@ -42,6 +43,9 @@ class Settings:
     phase_b_model_dir: str
     crisis_threshold_default: float
     crisis_threshold_sensitive: float
+    alert_min_level: int
+    alert_cooldown_minutes: int
+    alert_webhook_url: str | None
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -52,6 +56,7 @@ class Settings:
             kafka_bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
             kafka_raw_topic=os.getenv("KAFKA_RAW_TOPIC", "raw_mentions"),
             kafka_dead_letter_topic=os.getenv("KAFKA_DEAD_LETTER_TOPIC", "dead_letter"),
+            kafka_alerts_topic=os.getenv("KAFKA_ALERTS_TOPIC", "alerts"),
             kafka_consumer_group=os.getenv(
                 "KAFKA_CONSUMER_GROUP", "reputation-spark-consumer"
             ).strip(),
@@ -90,6 +95,9 @@ class Settings:
             crisis_threshold_sensitive=float(
                 os.getenv("CRISIS_THRESHOLD_SENSITIVE", "0.35")
             ),
+            alert_min_level=int(os.getenv("ALERT_MIN_LEVEL", "1")),
+            alert_cooldown_minutes=int(os.getenv("ALERT_COOLDOWN_MINUTES", "60")),
+            alert_webhook_url=os.getenv("ALERT_WEBHOOK_URL") or None,
         )
 
 

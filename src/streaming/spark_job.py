@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from itertools import chain
 from typing import Any, Dict, Iterable, Iterator, Mapping
 
@@ -403,6 +403,58 @@ def _write_partition(rows: Iterable[Any]) -> None:
         connection.close()
 
 
+def _run_bci_and_alerts(spark: Any, since_ts: datetime, batch_id: int) -> None:
+    """Aggregate brand windows and evaluate alerts for posts scored in this batch."""
+    import psycopg2
+
+    from src.alerts.dispatcher import process_brand_alerts
+    from src.scoring.bci import aggregate_brand_windows
+
+    conn = psycopg2.connect(_db_dsn())
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT brand_id, created_at
+                FROM posts_scored
+                WHERE scored_at >= %s;
+                """,
+                (since_ts,),
+            )
+            touched = [(row[0], row[1]) for row in cur.fetchall()]
+        if not touched:
+            return
+
+        metrics = aggregate_brand_windows(conn, touched)
+        dispatched = process_brand_alerts(conn, metrics)
+        if dispatched and settings.kafka_alerts_topic:
+            rows = [
+                (
+                    str(event["brand_id"]),
+                    json.dumps(event, ensure_ascii=False, default=str),
+                )
+                for event in dispatched
+            ]
+            alert_df = spark.createDataFrame(rows, ["key", "value"])
+            (
+                alert_df.write.format("kafka")
+                .option("kafka.bootstrap.servers", settings.kafka_bootstrap_servers)
+                .option("topic", settings.kafka_alerts_topic)
+                .save()
+            )
+            logger.info(
+                "Spark micro-batch %s: updated %d brand_metrics windows, dispatched %d alerts",
+                batch_id,
+                len(metrics),
+                len(dispatched),
+            )
+    except Exception:
+        conn.rollback()
+        logger.exception("Failed BCI/alert step in micro-batch %s", batch_id)
+    finally:
+        conn.close()
+
+
 def _build_streaming_frame(spark):
     from pyspark.sql import functions as F
     from pyspark.sql.types import (
@@ -526,7 +578,9 @@ def _process_batch(batch_df: Any, batch_id: int) -> None:
             .select(F.col("value").cast("string").alias("value"))
         )
         linked = distinct_posts.mapInPandas(_analyze_partition, schema=_output_schema())
+        batch_started_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         linked.rdd.foreachPartition(_write_partition)
+        _run_bci_and_alerts(batch_df.sparkSession, batch_started_at, batch_id)
         logger.info("Processed Spark micro-batch %s", batch_id)
     finally:
         batch_df.unpersist()
