@@ -72,12 +72,24 @@ class BrandRegistry:
                 self._brands[b.brand_id] = b
 
     @classmethod
+    def load_from_rows(cls, rows: List[Dict[str, Any]]) -> BrandRegistry:
+        entities = [BrandEntity.from_dict(item) for item in rows]
+        return cls(entities)
+
+    @classmethod
+    def load_from_db(cls) -> BrandRegistry:
+        """Load active brands from the PostgreSQL ``brand_registry`` table."""
+        from src.storage.repositories import BrandRegistryRepository
+
+        rows = BrandRegistryRepository.list_active_brands()
+        return cls.load_from_rows(rows)
+
+    @classmethod
     def load_from_json(cls, file_path: str | Path) -> BrandRegistry:
         path = Path(file_path)
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
-        entities = [BrandEntity.from_dict(item) for item in data]
-        return cls(entities)
+        return cls.load_from_rows(data)
 
     @classmethod
     def load_from_jsonl(cls, file_path: str | Path) -> BrandRegistry:

@@ -12,7 +12,32 @@ from src.processing.candidate_generator import CandidateGenerator
 
 @pytest.fixture
 def disambiguator():
-    registry = BrandRegistry.load_from_json(Path("configs/brand_registry.json"))
+    registry = BrandRegistry.load_from_rows(
+        [
+            {
+                "brand_id": "vinfast",
+                "canonical_name": "VinFast",
+                "aliases": ["vinfast", "vin fast"],
+                "products": ["vf8"],
+                "domains": ["vinfastauto.com"],
+                "ambiguous_aliases": [
+                    {
+                        "alias": "vf",
+                        "contextual_cues": ["xe", "ô tô", "pin", "trạm sạc", "ev"],
+                        "min_cues_required": 1,
+                    }
+                ],
+            },
+            {
+                "brand_id": "grab",
+                "canonical_name": "Grab",
+                "aliases": ["grab"],
+                "products": ["grabfood", "grabcar"],
+                "domains": ["grab.com"],
+                "ambiguous_aliases": [],
+            },
+        ]
+    )
     cand_gen = CandidateGenerator(registry)
     disam = EntityDisambiguator(registry)
     return cand_gen, disam

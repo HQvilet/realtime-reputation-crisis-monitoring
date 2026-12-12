@@ -1,14 +1,57 @@
 """Unit tests for Candidate Generation."""
 
-from pathlib import Path
 import pytest
+
 from src.processing.brand_registry import BrandRegistry
 from src.processing.candidate_generator import CandidateGenerator
+
+_SAMPLE_ROWS = [
+    {
+        "brand_id": "vinfast",
+        "canonical_name": "VinFast",
+        "aliases": ["vinfast", "vin fast"],
+        "products": ["vf3", "vf8", "klara"],
+        "domains": ["vinfastauto.com", "vinfast.vn"],
+        "ambiguous_aliases": [{"alias": "vf", "contextual_cues": ["xe", "ô tô", "pin"], "min_cues_required": 1}],
+    },
+    {
+        "brand_id": "shopee",
+        "canonical_name": "Shopee",
+        "aliases": ["shopee", "shoppee"],
+        "products": ["shopeepay", "shopeefood"],
+        "domains": ["shopee.vn"],
+        "ambiguous_aliases": [],
+    },
+    {
+        "brand_id": "grab",
+        "canonical_name": "Grab",
+        "aliases": ["grab"],
+        "products": ["grabfood", "grabcar"],
+        "domains": ["grab.com"],
+        "ambiguous_aliases": [],
+    },
+    {
+        "brand_id": "be",
+        "canonical_name": "Be",
+        "aliases": ["be"],
+        "products": ["be car", "becar", "bebike"],
+        "domains": ["be.com.vn"],
+        "ambiguous_aliases": [],
+    },
+    {
+        "brand_id": "vng",
+        "canonical_name": "VNG",
+        "aliases": ["vng", "công ty vng"],
+        "products": ["zalo", "zalopay"],
+        "domains": ["vng.com.vn"],
+        "ambiguous_aliases": [],
+    },
+]
 
 
 @pytest.fixture
 def generator():
-    registry = BrandRegistry.load_from_json(Path("configs/brand_registry.json"))
+    registry = BrandRegistry.load_from_rows(_SAMPLE_ROWS)
     return CandidateGenerator(registry)
 
 

@@ -100,7 +100,6 @@ pipeline('ner', model='Davlan/xlm-roberta-base-ner-hrl', aggregation_strategy='s
 # Application code. Only the files needed by the Spark job are copied; models
 # come from the read-only bind mount and are excluded via .dockerignore.
 COPY src ./src
-COPY configs/brand_registry.json ./configs/brand_registry.json
 
 RUN mkdir -p /checkpoints /app/data /app/.cache/huggingface /root/.ivy2
 

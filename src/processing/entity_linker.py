@@ -4,6 +4,7 @@ Integrates Normalization, Candidate Generation, Disambiguation, and Target-depen
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -17,6 +18,8 @@ from src.models.target_sentiment import TargetDependentRecord, TargetSentimentFo
 from src.processing.brand_registry import BrandRegistry
 from src.processing.candidate_generator import CandidateGenerator
 from src.processing.text_normalizer import TextNormalizer
+
+logger = logging.getLogger(__name__)
 from src.config import settings
 
 
@@ -94,12 +97,22 @@ class MultilingualEntityLinker:
         elif config_path is not None:
             self.registry = BrandRegistry.load_from_json(config_path)
         else:
-            # Default to standard project config path
-            default_path = Path(__file__).resolve().parent.parent.parent / "configs" / "brand_registry.json"
-            if default_path.exists():
-                self.registry = BrandRegistry.load_from_json(default_path)
+            loaded = None
+            try:
+                loaded = BrandRegistry.load_from_db()
+                if len(loaded) > 0:
+                    logger.info("Loaded %d active brands from PostgreSQL brand_registry", len(loaded))
+                else:
+                    logger.warning("PostgreSQL brand_registry returned 0 active brands")
+                    loaded = None
+            except Exception as exc:
+                logger.warning("Could not load brand_registry from PostgreSQL (%s); checking JSON fallback", exc)
+
+            if loaded is not None:
+                self.registry = loaded
             else:
-                self.registry = BrandRegistry()
+                default_path = Path(__file__).resolve().parent.parent.parent / "configs" / "brand_registry.json"
+                self.registry = BrandRegistry.load_from_json(default_path) if default_path.exists() else BrandRegistry()
 
         self.normalizer = TextNormalizer(expand_teencode=expand_teencode)
         self.candidate_gen = CandidateGenerator(
