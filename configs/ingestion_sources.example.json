@@ -1,0 +1,60 @@
+[
+  {
+    "name": "facebook-brand-pages",
+    "type": "apify",
+    "actor_id": "apify/facebook-posts-scraper",
+    "platform": "facebook",
+    "brand_query": "VinFast",
+    "interval_seconds": 900,
+    "actor_input": {
+      "startUrls": [
+        { "url": "https://www.facebook.com/VinFastAuto.Official" }
+      ],
+      "resultsLimit": 30
+    }
+  },
+  {
+    "name": "twitter-brand-search",
+    "type": "apify",
+    "actor_id": "apidojo/tweet-scraper",
+    "platform": "twitter",
+    "brand_query": "VinFast OR Vingroup",
+    "interval_seconds": 600,
+    "actor_input": {
+      "searchTerms": [
+        "VinFast",
+        "Shopee lua dao"
+      ],
+      "maxItems": 50,
+      "sort": "Latest"
+    }
+  },
+  {
+    "name": "reddit-free-json",
+    "type": "reddit",
+    "platform": "reddit",
+    "brand_query": "VinFast",
+    "subreddits": ["VinFastComm"],
+    "queries": ["VinFast", "Shopee Vietnam"],
+    "sort": "new",
+    "limit": 25,
+    "interval_seconds": 600
+  },
+  {
+    "name": "reddit-brand-search-apify",
+    "type": "apify",
+    "actor_id": "trudax/reddit-scraper-lite",
+    "platform": "reddit",
+    "brand_query": "VinFast",
+    "interval_seconds": 900,
+    "actor_input": {
+      "searches": [
+        "VinFast",
+        "Shopee Vietnam"
+      ],
+      "maxItems": 40,
+      "sort": "new",
+      "type": "post"
+    }
+  }
+]

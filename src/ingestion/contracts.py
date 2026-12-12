@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Dict, Mapping
 
 
@@ -50,13 +51,50 @@ def _timestamp(value: Any, fallback: datetime) -> str:
     if isinstance(value, datetime):
         parsed = value
     else:
+        raw_str = str(value).strip()
         try:
-            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        except ValueError as exc:
-            raise InvalidRecord(f"Invalid timestamp: {value!r}") from exc
+            parsed = datetime.fromisoformat(raw_str.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                parsed = parsedate_to_datetime(raw_str)
+            except (TypeError, ValueError) as exc:
+                raise InvalidRecord(f"Invalid timestamp: {value!r}") from exc
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _extract_text(raw: Mapping[str, Any]) -> str:
+    title = raw.get("title")
+    body = _first(raw, "body", "selftext")
+    if isinstance(title, str) and title.strip() and isinstance(body, str) and body.strip():
+        return f"{title.strip()}\n\n{body.strip()}"
+    text = _first(
+        raw,
+        "text",
+        "fullText",
+        "full_text",
+        "message",
+        "content",
+        "caption",
+        "body",
+        "selftext",
+        "title",
+    )
+    if not isinstance(text, str) or not text.strip():
+        raise InvalidRecord("Record has no non-empty text/content/title")
+    return text.strip()
+
+
+def _extract_url(raw: Mapping[str, Any]) -> str:
+    url = _first(raw, "url", "postUrl", "post_url", "twitterUrl", "link", "canonicalUrl")
+    if isinstance(url, str) and url.strip():
+        return url.strip()
+    permalink = raw.get("permalink")
+    if isinstance(permalink, str) and permalink.strip():
+        cleaned = permalink.strip()
+        return f"https://www.reddit.com{cleaned}" if cleaned.startswith("/") else cleaned
+    return ""
 
 
 def normalize_record(
@@ -65,42 +103,106 @@ def normalize_record(
 ) -> Dict[str, Any]:
     """Convert a crawler-specific item to the raw_mentions JSON contract."""
     scraped = now or datetime.now(timezone.utc)
-    text = _first(raw, "text", "fullText", "full_text", "content", "caption", "title")
-    if not isinstance(text, str) or not text.strip():
-        raise InvalidRecord("Record has no non-empty text/content/title")
-
-    url = _first(raw, "url", "postUrl", "post_url", "link", "canonicalUrl", default="")
-    raw_id = _first(raw, "post_id", "id", "postId", "tweetId", "videoId")
+    text = _extract_text(raw)
+    url = _extract_url(raw)
+    raw_id = _first(raw, "post_id", "id", "postId", "tweetId", "feedbackId", "videoId")
     if raw_id is None:
-        identity = str(url).strip() or text.strip()
+        identity = url or text
         raw_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
     post_id = str(raw_id).strip()
     if not post_id:
         raise InvalidRecord("Record has an empty post id")
 
-    author = raw.get("author") if isinstance(raw.get("author"), Mapping) else {}
-    source_record_id = str(_first(raw, "id", "postId", "tweetId", "videoId", default=post_id))
-    followers = _first(raw, "followers", "followersCount", "authorFollowers", default=None)
+    raw_author = raw.get("author")
+    author = raw_author if isinstance(raw_author, Mapping) else {}
+    user = raw.get("user") if isinstance(raw.get("user"), Mapping) else {}
+    author_str = raw_author.strip() if isinstance(raw_author, str) and raw_author.strip() else None
+
+    source_record_id = str(
+        _first(raw, "id", "postId", "tweetId", "feedbackId", "videoId", default=post_id)
+    )
+    followers = _first(
+        raw,
+        "followers",
+        "followersCount",
+        "authorFollowers",
+        default=_first(
+            author,
+            "followers",
+            "followersCount",
+            "followers_count",
+            default=_first(user, "followers", "followersCount"),
+        ),
+    )
     try:
         followers = max(0, int(followers)) if followers is not None else None
     except (TypeError, ValueError):
         followers = None
 
+    verified_raw = _first(
+        raw,
+        "verified",
+        "isVerified",
+        "isBlueVerified",
+        default=_first(
+            author,
+            "isVerified",
+            "isBlueVerified",
+            "verified",
+            default=_first(user, "isVerified", "verified"),
+        ),
+    )
+
+    retweets = _first(raw, "shares", "sharesCount", "retweets", "retweetCount", "numCrossposts")
+    quotes = raw.get("quoteCount")
+    shares_total = _integer(retweets) + (_integer(quotes) if quotes is not None and raw.get("shares") is None else 0)
+
     return {
         "post_id": post_id,
         "platform": str(_first(raw, "platform", "sourcePlatform", default=platform)).lower(),
-        "url": str(url),
-        "text": text.strip(),
-        "author_id": _first(raw, "author_id", "authorId", default=_first(author, "id", "userName")),
-        "author_name": _first(raw, "author_name", "authorName", "username", default=_first(author, "name", "userName")),
+        "url": url,
+        "text": text,
+        "author_id": _first(
+            raw,
+            "author_id",
+            "authorId",
+            default=_first(
+                author,
+                "id",
+                "userName",
+                "username",
+                default=_first(user, "id", default=author_str),
+            ),
+        ),
+        "author_name": _first(
+            raw,
+            "author_name",
+            "authorName",
+            "pageName",
+            "username",
+            default=_first(
+                author,
+                "name",
+                "userName",
+                "username",
+                default=_first(user, "name", default=author_str),
+            ),
+        ),
         "followers": followers,
-        "verified": _boolean(_first(raw, "verified", "isVerified", default=author.get("isVerified"))),
-        "likes": _integer(_first(raw, "likes", "likesCount", "likeCount")),
-        "comments": _integer(_first(raw, "comments", "commentsCount", "replyCount")),
-        "shares": _integer(_first(raw, "shares", "sharesCount", "retweets", "retweetCount")),
+        "verified": _boolean(verified_raw),
+        "likes": _integer(
+            _first(raw, "likes", "likesCount", "likeCount", "reactionsCount", "upVotes", "ups", "score")
+        ),
+        "comments": _integer(
+            _first(raw, "comments", "commentsCount", "replyCount", "numberOfComments", "num_comments")
+        ),
+        "shares": shares_total,
         "brand_query": brand_query if brand_query is not None else _first(raw, "brand_query", "brandQuery", default=""),
         "lang": str(_first(raw, "lang", "language", default="vi")),
-        "created_at": _timestamp(_first(raw, "created_at", "createdAt", "publishedAt", "timestamp"), scraped),
+        "created_at": _timestamp(
+            _first(raw, "created_at", "createdAt", "publishedAt", "timestamp", "time", "created_utc"),
+            scraped,
+        ),
         "scraped_at": _timestamp(_first(raw, "scraped_at", "scrapedAt"), scraped),
         "is_truncated": bool(_boolean(_first(raw, "is_truncated", "isTruncated", default=False))),
         "source": {"adapter": source_name, "record_id": source_record_id},

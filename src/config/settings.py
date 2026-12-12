@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 
@@ -9,6 +10,26 @@ from dotenv import load_dotenv
 
 # Load a repository .env once; values already present in the process take precedence.
 load_dotenv()
+
+
+def _parse_token_list(single_token: str | None, raw_tokens: str | None) -> tuple[str, ...]:
+    """Parse APIFY_API_TOKENS (comma-separated or JSON array) + APIFY_API_TOKEN."""
+    tokens: list[str] = []
+    if raw_tokens:
+        stripped = raw_tokens.strip()
+        if stripped.startswith("["):
+            try:
+                parsed = json.loads(stripped)
+                if isinstance(parsed, list):
+                    tokens.extend(str(item).strip() for item in parsed if str(item).strip())
+            except json.JSONDecodeError:
+                pass
+        else:
+            tokens.extend(part.strip() for part in stripped.split(",") if part.strip())
+    if single_token and single_token.strip():
+        tokens.append(single_token.strip())
+    # Deduplicate while preserving order.
+    return tuple(dict.fromkeys(tokens))
 
 
 @dataclass(frozen=True)
@@ -33,6 +54,8 @@ class Settings:
     database_url: str | None
     grafana_url: str
     apify_api_token: str | None
+    apify_api_tokens: tuple[str, ...]
+    apify_rate_limit_cooldown_seconds: int
     ingestion_sources_json: str
     ingestion_spool_path: str
     ingestion_kafka_retries: int
@@ -75,6 +98,13 @@ class Settings:
             database_url=os.getenv("DATABASE_URL") or None,
             grafana_url=os.getenv("GRAFANA_URL", "http://localhost:3000"),
             apify_api_token=os.getenv("APIFY_API_TOKEN") or None,
+            apify_api_tokens=_parse_token_list(
+                os.getenv("APIFY_API_TOKEN"),
+                os.getenv("APIFY_API_TOKENS"),
+            ),
+            apify_rate_limit_cooldown_seconds=int(
+                os.getenv("APIFY_RATE_LIMIT_COOLDOWN_SECONDS", "300")
+            ),
             ingestion_sources_json=os.getenv("INGESTION_SOURCES_JSON", "[]"),
             ingestion_spool_path=os.getenv("INGESTION_SPOOL_PATH", "data/ingestion/kafka_spool.sqlite3"),
             ingestion_kafka_retries=int(os.getenv("INGESTION_KAFKA_RETRIES", "3")),

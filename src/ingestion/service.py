@@ -8,29 +8,52 @@ import signal
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, Mapping
+from typing import Any, Dict, Mapping, Sequence
 
 from src.config import settings
-from src.ingestion.adapters import SourceAdapter, build_adapter
+from src.ingestion.adapters import ApifyTokenPool, SourceAdapter, build_adapter
 from src.ingestion.contracts import InvalidRecord, normalize_record
 from src.ingestion.publisher import KafkaPublisher
 
 logger = logging.getLogger("ingestion")
 
 
-def load_sources(raw_config: str, apify_token: str | None) -> list[tuple[SourceAdapter, int]]:
+def load_sources(
+    raw_config: str,
+    apify_token: str | None = None,
+    *,
+    apify_tokens: Sequence[str] | None = None,
+) -> list[tuple[SourceAdapter, int]]:
     try:
         configurations = json.loads(raw_config)
     except json.JSONDecodeError as exc:
         raise ValueError(f"INGESTION_SOURCES_JSON is invalid JSON: {exc}") from exc
     if not isinstance(configurations, list):
         raise ValueError("INGESTION_SOURCES_JSON must be a JSON array")
+
+    tokens = list(apify_tokens or ())
+    if apify_token and apify_token not in tokens:
+        tokens.append(apify_token)
+    shared_pool = (
+        ApifyTokenPool(
+            tokens,
+            rate_limit_cooldown_seconds=settings.apify_rate_limit_cooldown_seconds,
+            webhook_url=settings.alert_webhook_url,
+        )
+        if tokens
+        else None
+    )
+
     sources = []
     seen_names: set[str] = set()
     for configuration in configurations:
         if not isinstance(configuration, dict):
             raise ValueError("Each ingestion source must be a JSON object")
-        adapter = build_adapter(configuration, apify_token=apify_token)
+        adapter = build_adapter(
+            configuration,
+            apify_token=apify_token,
+            apify_token_pool=shared_pool,
+        )
         if adapter.name in seen_names:
             raise ValueError(f"Duplicate ingestion source name: {adapter.name}")
         seen_names.add(adapter.name)
@@ -112,7 +135,11 @@ def main() -> None:
         level=settings.log_level,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    sources = load_sources(settings.ingestion_sources_json, settings.apify_api_token)
+    sources = load_sources(
+        settings.ingestion_sources_json,
+        settings.apify_api_token,
+        apify_tokens=settings.apify_api_tokens,
+    )
     publisher = KafkaPublisher(
         bootstrap_servers=settings.kafka_bootstrap_servers,
         spool_path=settings.ingestion_spool_path,
