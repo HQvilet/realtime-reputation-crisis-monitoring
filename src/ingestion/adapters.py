@@ -57,7 +57,7 @@ class ApifyTokenPool:
         self._index = 0
         self._exhausted: dict[str, str] = {}
         self._cooldown_until: dict[str, float] = {}
-        self._last_exhausted_alert_at: float = 0.0
+        self._last_exhausted_alert_at: float | None = None
 
     def __len__(self) -> int:
         return len(self._tokens)
@@ -112,7 +112,10 @@ class ApifyTokenPool:
     def _notify_all_exhausted(self) -> None:
         now = time.monotonic()
         with self._lock:
-            if now - self._last_exhausted_alert_at < self._exhausted_alert_interval_seconds:
+            if (
+                self._last_exhausted_alert_at is not None
+                and now - self._last_exhausted_alert_at < self._exhausted_alert_interval_seconds
+            ):
                 return
             self._last_exhausted_alert_at = now
         logger.critical(
