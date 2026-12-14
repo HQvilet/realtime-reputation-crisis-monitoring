@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, Tuple
@@ -17,7 +18,7 @@ class SQLiteSpool:
     def __init__(self, path: str):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.connection = sqlite3.connect(str(self.path), timeout=30)
+        self.connection = sqlite3.connect(str(self.path), timeout=30, check_same_thread=False)
         self.connection.execute("PRAGMA journal_mode=WAL")
         self.connection.execute("PRAGMA synchronous=FULL")
         self.connection.execute(
@@ -71,6 +72,7 @@ class KafkaPublisher:
             raise ValueError("KAFKA_BOOTSTRAP_SERVERS must contain at least one broker")
         self.retries = max(1, retries)
         self.retry_backoff_seconds = max(0.0, retry_backoff_seconds)
+        self._lock = threading.Lock()
         self.spool = SQLiteSpool(spool_path)
         self.producer = KafkaProducer(
             bootstrap_servers=servers,
@@ -96,6 +98,10 @@ class KafkaPublisher:
         raise last_error
 
     def flush_spool(self, batch_size: int = 100) -> int:
+        with self._lock:
+            return self._flush_spool_locked(batch_size)
+
+    def _flush_spool_locked(self, batch_size: int = 100) -> int:
         delivered = 0
         while True:
             batch = self.spool.pending(batch_size)
@@ -113,23 +119,25 @@ class KafkaPublisher:
     def publish(self, topic: str, key: str, message: Dict[str, Any]) -> bool:
         key_bytes = key.encode("utf-8")
         payload = encode_json(message)
-        if self.spool.count():
-            self.flush_spool()
-        if self.spool.count():
-            self.spool.enqueue(topic, key_bytes, payload)
-            return False
-        try:
-            self._send(topic, key_bytes, payload)
-            return True
-        except Exception as exc:
-            self.spool.enqueue(topic, key_bytes, payload)
-            logger.warning("Queued message for topic %s in SQLite spool: %s", topic, exc)
-            return False
+        with self._lock:
+            if self.spool.count():
+                self._flush_spool_locked()
+            if self.spool.count():
+                self.spool.enqueue(topic, key_bytes, payload)
+                return False
+            try:
+                self._send(topic, key_bytes, payload)
+                return True
+            except Exception as exc:
+                self.spool.enqueue(topic, key_bytes, payload)
+                logger.warning("Queued message for topic %s in SQLite spool: %s", topic, exc)
+                return False
 
     def close(self) -> None:
-        try:
-            self.flush_spool()
-            self.producer.flush(timeout=10)
-        finally:
-            self.producer.close(timeout=10)
-            self.spool.close()
+        with self._lock:
+            try:
+                self._flush_spool_locked()
+                self.producer.flush(timeout=10)
+            finally:
+                self.producer.close(timeout=10)
+                self.spool.close()

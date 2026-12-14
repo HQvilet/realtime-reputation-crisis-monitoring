@@ -320,7 +320,7 @@ class JsonlFileAdapter(SourceAdapter):
 
 
 class RedditJsonAdapter(SourceAdapter):
-    """Fetch public Reddit posts via Reddit's free .json endpoints (no API key)."""
+    """Fetch public Reddit posts via Reddit .json with automatic Arctic Shift fallback."""
 
     def __init__(
         self,
@@ -332,7 +332,8 @@ class RedditJsonAdapter(SourceAdapter):
         queries: Sequence[str] = (),
         sort: str = "new",
         limit: int = 25,
-        user_agent: str = "reputation-crisis-monitor/1.0 (research)",
+        backend: str = "auto",
+        user_agent: str = "Mozilla/5.0 (compatible; reputation-monitor/1.0)",
         request_timeout_seconds: int = 30,
     ):
         cleaned_subs = [str(s).strip().lstrip("r/").strip("/") for s in subreddits if str(s).strip()]
@@ -349,24 +350,21 @@ class RedditJsonAdapter(SourceAdapter):
         self.queries = tuple(cleaned_queries)
         self.sort = sort or "new"
         self.limit = max(1, min(int(limit), 100))
+        self.backend = backend.lower().strip()
         self.user_agent = user_agent
         self.request_timeout_seconds = max(1, int(request_timeout_seconds))
 
-    def _fetch_listing(self, url: str) -> list[Mapping[str, Any]]:
+    def _get_json(self, url: str) -> Any:
         request = Request(
             url,
             headers={"Accept": "application/json", "User-Agent": self.user_agent},
             method="GET",
         )
-        try:
-            with urlopen(request, timeout=self.request_timeout_seconds) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:300]
-            raise RuntimeError(f"Reddit JSON returned HTTP {exc.code}: {detail}") from exc
-        except (URLError, TimeoutError) as exc:
-            raise RuntimeError(f"Reddit JSON request failed: {exc}") from exc
+        with urlopen(request, timeout=self.request_timeout_seconds) as response:
+            return json.loads(response.read().decode("utf-8"))
 
+    def _fetch_reddit_listing(self, url: str) -> list[Mapping[str, Any]]:
+        payload = self._get_json(url)
         children = payload.get("data", {}).get("children", [])
         if not isinstance(children, list):
             return []
@@ -376,24 +374,77 @@ class RedditJsonAdapter(SourceAdapter):
             if isinstance(child, Mapping) and isinstance(child.get("data"), Mapping)
         ]
 
+    def _fetch_arctic_shift(self, *, subreddit: str | None = None, title: str | None = None) -> list[Mapping[str, Any]]:
+        params: dict[str, Any] = {"limit": self.limit, "sort": "desc"}
+        if subreddit:
+            params["subreddit"] = subreddit
+        if title:
+            params["title"] = title
+            if not subreddit:
+                params["subreddit"] = "VietNam"
+        url = f"https://arctic-shift.photon-reddit.com/api/posts/search?{urlencode(params)}"
+        try:
+            payload = self._get_json(url)
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            raise RuntimeError(f"Arctic Shift returned HTTP {exc.code}: {detail}") from exc
+        except (URLError, TimeoutError) as exc:
+            raise RuntimeError(f"Arctic Shift request failed: {exc}") from exc
+        data = payload.get("data", [])
+        return [item for item in data if isinstance(item, Mapping)] if isinstance(data, list) else []
+
     def fetch_records(self) -> Iterable[Mapping[str, Any]]:
         seen_ids: set[str] = set()
-        urls: list[str] = []
-        for sub in self.subreddits:
-            params = urlencode({"limit": self.limit, "raw_json": 1})
-            urls.append(f"https://www.reddit.com/r/{quote(sub, safe='')}/{quote(self.sort, safe='')}.json?{params}")
-        for q in self.queries:
-            params = urlencode({"q": q, "sort": self.sort, "limit": self.limit, "raw_json": 1})
-            urls.append(f"https://www.reddit.com/search.json?{params}")
+        items: list[Mapping[str, Any]] = []
 
-        for url in urls:
-            for item in self._fetch_listing(url):
-                post_id = str(item.get("name") or item.get("id") or "")
-                if post_id and post_id in seen_ids:
-                    continue
-                if post_id:
-                    seen_ids.add(post_id)
-                yield item
+        if self.backend == "arctic_shift":
+            items = self._fetch_all_arctic_shift()
+        else:
+            try:
+                for sub in self.subreddits:
+                    params = urlencode({"limit": self.limit, "raw_json": 1})
+                    url = f"https://www.reddit.com/r/{quote(sub, safe='')}/{quote(self.sort, safe='')}.json?{params}"
+                    items.extend(self._fetch_reddit_listing(url))
+                for q in self.queries:
+                    params = urlencode({"q": q, "sort": self.sort, "limit": self.limit, "raw_json": 1})
+                    url = f"https://www.reddit.com/search.json?{params}"
+                    items.extend(self._fetch_reddit_listing(url))
+            except HTTPError as exc:
+                if self.backend == "auto" and exc.code in {403, 429}:
+                    logger.warning(
+                        "Reddit .json returned HTTP %s; falling back to Arctic Shift API",
+                        exc.code,
+                    )
+                    items = self._fetch_all_arctic_shift()
+                else:
+                    detail = exc.read().decode("utf-8", errors="replace")[:300]
+                    raise RuntimeError(f"Reddit JSON returned HTTP {exc.code}: {detail}") from exc
+            except (URLError, TimeoutError) as exc:
+                raise RuntimeError(f"Reddit JSON request failed: {exc}") from exc
+
+        for item in items:
+            post_id = str(item.get("name") or item.get("id") or "")
+            if post_id and post_id in seen_ids:
+                continue
+            if post_id:
+                seen_ids.add(post_id)
+            yield item
+
+    def _fetch_all_arctic_shift(self) -> list[Mapping[str, Any]]:
+        results: list[Mapping[str, Any]] = []
+        subs = self.subreddits or ("VietNam",)
+        for sub in subs:
+            try:
+                results.extend(self._fetch_arctic_shift(subreddit=sub))
+            except RuntimeError as exc:
+                logger.warning("Arctic Shift subreddit=%s failed: %s", sub, exc)
+        for q in self.queries:
+            for sub in subs:
+                try:
+                    results.extend(self._fetch_arctic_shift(subreddit=sub, title=q))
+                except RuntimeError as exc:
+                    logger.warning("Arctic Shift subreddit=%s title=%s failed: %s", sub, q, exc)
+        return results
 
 
 def build_adapter(
@@ -430,8 +481,9 @@ def build_adapter(
             queries=config.get("queries", ()),
             sort=str(config.get("sort", "new")),
             limit=int(config.get("limit", 25)),
+            backend=str(config.get("backend", "auto")),
             user_agent=str(
-                config.get("user_agent", "reputation-crisis-monitor/1.0 (research)")
+                config.get("user_agent", "Mozilla/5.0 (compatible; reputation-monitor/1.0)")
             ),
             request_timeout_seconds=int(config.get("request_timeout_seconds", 30)),
         )

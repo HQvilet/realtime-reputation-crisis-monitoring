@@ -99,3 +99,15 @@ def test_heuristic_matching(generator):
     cands_heur = generator.generate_tier4_heuristics(display_text, cands_exact)
     brands = {c.brand_id for c in cands_exact + cands_heur}
     assert "vng" in brands
+
+
+def test_tier1_disabled_skips_metadata_linking():
+    registry = BrandRegistry.load_from_rows(_SAMPLE_ROWS)
+    gen_no_t1 = CandidateGenerator(registry, use_ner=False, enable_tier1=False)
+    post = {
+        "url": "https://shopee.vn/product/123",
+        "brand_query": "VinFast",
+    }
+    text = "Travelling to HCM w/ a school group"
+    cands = gen_no_t1.generate_candidates(text, text.lower(), post)
+    assert cands == []

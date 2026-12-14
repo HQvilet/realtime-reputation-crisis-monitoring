@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from src.config import settings
 from src.processing.brand_registry import BrandRegistry
 from src.processing.ner_model import NERModel, heuristic_ner
 
@@ -151,9 +152,13 @@ class CandidateGenerator:
         registry: BrandRegistry,
         ner_model: Optional[NERModel] = None,
         use_ner: bool = True,
+        enable_tier1: Optional[bool] = None,
     ):
         self.registry = registry
         self.use_ner = use_ner
+        self.enable_tier1 = (
+            settings.entity_linking_tier1_enabled if enable_tier1 is None else enable_tier1
+        )
         self._ner_model: Optional[NERModel] = ner_model
         self._ner_initialized = ner_model is not None  # True if caller injected it
         self._init_exact_automaton()
@@ -477,8 +482,8 @@ class CandidateGenerator:
         """
         post_dict = post_dict or {}
 
-        # Tier 1: Metadata
-        t1 = self.generate_tier1_metadata(post_dict)
+        # Tier 1: Metadata (optional)
+        t1 = self.generate_tier1_metadata(post_dict) if self.enable_tier1 else []
 
         # Tier 2: Exact matching
         t2 = self.generate_tier2_exact(lower_text)

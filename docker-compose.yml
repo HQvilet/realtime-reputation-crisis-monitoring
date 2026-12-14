@@ -101,6 +101,7 @@ services:
       SPARK_TRIGGER_INTERVAL_SECONDS: ${SPARK_TRIGGER_INTERVAL_SECONDS:-15}
       SPARK_MAX_OFFSETS_PER_TRIGGER: ${SPARK_MAX_OFFSETS_PER_TRIGGER:-1000}
       TEXT_ANALYSIS_ENABLED: ${TEXT_ANALYSIS_ENABLED:-true}
+      ENTITY_LINKING_TIER1_ENABLED: ${ENTITY_LINKING_TIER1_ENABLED:-true}
       # NER_ENABLED=false skips the ~1.1 GB transformer download (regex fallback)
       # and lets the first micro-batch run immediately.
       NER_ENABLED: ${NER_ENABLED:-true}
