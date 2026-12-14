@@ -27,9 +27,47 @@ from src.processing.ner_model import NERModel, NERSpan, heuristic_ner
 # Fixtures
 # ---------------------------------------------------------------------------
 
+_SAMPLE_ROWS = [
+    {
+        "brand_id": "vinfast",
+        "canonical_name": "VinFast",
+        "aliases": ["vinfast", "vin fast", "vinfat", "vinphat"],
+        "products": ["vf3", "vf8", "klara"],
+        "domains": ["vinfastauto.com", "vinfast.vn"],
+        "ambiguous_aliases": [
+            {"alias": "vf", "contextual_cues": ["xe", "ô tô", "pin"], "min_cues_required": 1}
+        ],
+    },
+    {
+        "brand_id": "shopee",
+        "canonical_name": "Shopee",
+        "aliases": ["shopee", "shoppee"],
+        "products": ["shopeepay", "shopeefood"],
+        "domains": ["shopee.vn"],
+        "ambiguous_aliases": [],
+    },
+    {
+        "brand_id": "grab",
+        "canonical_name": "Grab",
+        "aliases": ["grab"],
+        "products": ["grabfood", "grabcar"],
+        "domains": ["grab.com"],
+        "ambiguous_aliases": [],
+    },
+    {
+        "brand_id": "vng",
+        "canonical_name": "VNG",
+        "aliases": ["vng", "vinagame"],
+        "products": ["zalo", "zalopay"],
+        "domains": ["vng.com.vn"],
+        "ambiguous_aliases": [],
+    },
+]
+
+
 @pytest.fixture
 def registry():
-    return BrandRegistry.load_from_json(Path("configs/brand_registry.json"))
+    return BrandRegistry.load_from_rows(_SAMPLE_ROWS)
 
 
 @pytest.fixture
