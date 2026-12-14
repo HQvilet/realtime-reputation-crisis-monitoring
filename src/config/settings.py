@@ -62,10 +62,15 @@ class Settings:
     ingestion_kafka_retry_backoff_seconds: float
     text_analysis_enabled: bool
     ner_enabled: bool
+    entity_linking_tier1_enabled: bool
     ner_model_name: str
     phase_b_model_dir: str
     crisis_threshold_default: float
     crisis_threshold_sensitive: float
+    duplicate_detection_enabled: bool
+    duplicate_similarity_threshold: float
+    duplicate_lookback_hours: int
+    scoring_overrides_path: str
     alert_min_level: int
     alert_cooldown_minutes: int
     alert_webhook_url: str | None
@@ -115,6 +120,10 @@ class Settings:
             not in {"0", "false", "no", "off"},
             ner_enabled=os.getenv("NER_ENABLED", "true").strip().lower()
             not in {"0", "false", "no", "off"},
+            entity_linking_tier1_enabled=os.getenv("ENTITY_LINKING_TIER1_ENABLED", "true")
+            .strip()
+            .lower()
+            not in {"0", "false", "no", "off"},
             ner_model_name=os.getenv(
                 "NER_MODEL_NAME", "Davlan/xlm-roberta-base-ner-hrl"
             ).strip(),
@@ -125,6 +134,21 @@ class Settings:
             crisis_threshold_sensitive=float(
                 os.getenv("CRISIS_THRESHOLD_SENSITIVE", "0.35")
             ),
+            duplicate_detection_enabled=os.getenv(
+                "DUPLICATE_DETECTION_ENABLED", "true"
+            )
+            .strip()
+            .lower()
+            not in {"0", "false", "no", "off"},
+            duplicate_similarity_threshold=float(
+                os.getenv("DUPLICATE_SIMILARITY_THRESHOLD", "0.70")
+            ),
+            duplicate_lookback_hours=int(
+                os.getenv("DUPLICATE_LOOKBACK_HOURS", "24")
+            ),
+            scoring_overrides_path=os.getenv(
+                "SCORING_OVERRIDES_PATH", "configs/scoring_overrides.json"
+            ).strip(),
             alert_min_level=int(os.getenv("ALERT_MIN_LEVEL", "1")),
             alert_cooldown_minutes=int(os.getenv("ALERT_COOLDOWN_MINUTES", "60")),
             alert_webhook_url=os.getenv("ALERT_WEBHOOK_URL") or None,

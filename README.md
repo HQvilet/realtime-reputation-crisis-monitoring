@@ -10,7 +10,7 @@ This project contains a working ingestion prototype and entity-linking modules f
 - Detect anomalies over time windows and trigger alerts
 
 ## Proposed architecture
-Apify -> Kafka -> Spark Structured Streaming -> entity linking + Phase-B XLM-RoBERTa (ONNX) -> Postgres/TimescaleDB -> Grafana
+Apify / Reddit / JSONL -> Kafka (`raw_mentions` / `dead_letter`) -> Spark Structured Streaming (Entity Linking + MinHash/LSH Dedup + Phase-B XLM-RoBERTa ONNX + Snapshot Propagation/CRS + BCI Windows + Alerts) -> Postgres/TimescaleDB & Kafka (`alerts`) / Webhook -> Grafana
 
 ## Project structure
 - `docs/`: architecture, research notes, and operational guidance
@@ -43,8 +43,8 @@ Add `--no-linking --brand-id vinfast` to skip NER and score every article agains
 ## Kafka consumer & first run
 
 `docker compose up` starts a one-shot `kafka-init` service that creates
-`raw_mentions` and `dead_letter` before Spark starts. Without it Spark crashes
-with `UnknownTopicOrPartitionException` and restarts in a loop.
+`raw_mentions`, `dead_letter`, and `alerts` before Spark starts. Without it Spark
+crashes with `UnknownTopicOrPartitionException` and restarts in a loop.
 
 Kafka UI (http://localhost:8080) lists a consumer group only after the Spark
 stream has finished its first micro-batch. On a cold start that batch waits for
@@ -74,7 +74,7 @@ volume once) to replay older test data.
 
 Environment variables and `.env` loading are centralized in `src/config/settings.py`; application modules should consume the shared `settings` object instead of reading process environment directly.
 
-Key analysis settings: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`.
+Key analysis and alerting settings: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `SCORING_OVERRIDES_PATH`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`.
 
 ## Grafana dashboard
 
@@ -91,6 +91,6 @@ See `configs/grafana/README.md` for the panel list, datasource wiring and
 troubleshooting.
 
 ## Notes
-The ingestion service supports scheduled Apify Actor runs and JSONL crawler exports, normalizes records, routes invalid items to Kafka dead-letter topic, and persists pending Kafka messages in a local SQLite spool during broker outages.
+The ingestion service supports scheduled Apify Actor runs (with multi-token rotation via `APIFY_API_TOKENS`), public Reddit JSON + Arctic Shift fallback (`type: "reddit"`), dynamic query generation from PostgreSQL `brand_registry` (`use_brand_registry: true`), and JSONL crawler exports. It normalizes records, routes invalid items to Kafka `dead_letter`, and persists pending Kafka messages in a local SQLite spool during broker outages.
 
-The Spark MVP consumes `raw_mentions`, writes raw posts to `raw_posts`, entity links to `post_entities`, and Phase-B classifications plus CRS to `posts_scored`. The classifier comes from `models/phase_b_domain/crisis_model_int8.onnx` (sentiment, emotion, 12-label crisis taxonomy, spam). BCI window aggregation, duplicate detection and alert dispatch are not implemented yet; see `configs/spark/README.md`.
+The Spark streaming job consumes `raw_mentions`, deduplicates by `post_id` within each micro-batch, runs 4-tier entity linking, MinHash/LSH near-duplicate detection (`is_duplicate`, `cluster_id`), engagement snapshot propagation (`velocity`, `acceleration` against `engagement_snapshots`), and Phase-B ONNX classification (`models/phase_b_domain/crisis_model_int8.onnx` for sentiment, emotion, 12-label crisis taxonomy, and spam). It computes per-post CRS (including `configs/scoring_overrides.json` industry multipliers and spam/duplicate discounting), upserts into `raw_posts`, `post_entities`, `engagement_snapshots`, and `posts_scored`, aggregates sliding-window BCI (`5m`, `15m`, `60m`, `24h`) into `brand_metrics`, and evaluates anti-flapping alerts into `alerts`, optional `ALERT_WEBHOOK_URL`, and the Kafka `alerts` topic.

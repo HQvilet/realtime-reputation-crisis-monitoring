@@ -85,8 +85,8 @@ flowchart TD
 ---
 
 ### 2.2. Thành Phần 2: Lớp Trung Chuyển Dữ Liệu (Messaging Layer)
-- **Thành phần hạ tầng:** Cụm phân phối thông điệp Apache Kafka & Zookeeper
-- **Công nghệ:** Apache Kafka 7.5.0 (Confluent Platform) chạy kèm Zookeeper.
+- **Thành phần hạ tầng:** Apache Kafka chạy ở chế độ KRaft
+- **Công nghệ:** Apache Kafka 7.5.0 (`confluentinc/cp-kafka:7.5.0`) chạy kết hợp broker/controller (KRaft, không sử dụng ZooKeeper), cùng `SQLiteSpool` ở tầng producer để lưu đệm khi broker tạm gián đoạn.
 - **Vai trò:**
   - Đóng vai trò là vùng đệm chịu tải (Buffer) ngăn chặn hiện tượng nghẽn mạng khi lượng bài viết tăng đột biến trong đợt cao điểm truyền thông.
   - Phân vùng theo khóa `post_id` (`KAFKA_PARTITION_KEY = post_id`): Đảm bảo các lần cào lại tương tác của cùng một bài viết luôn rơi vào cùng một Partition, giữ vững thứ tự thời gian.
@@ -193,13 +193,9 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
 - **Nhiệm vụ:**
   - Nhận luồng thông điệp từ Kafka `raw_mentions`.
   - Phân tán dữ liệu tới các Executor bằng hàm `mapInPandas` để nạp mô hình ONNX Runtime int8 một lần duy nhất vào bộ nhớ tiến trình (Worker process memory), tránh overhead nạp lại mô hình.
-  - Tính toán điểm $CRS$ cho từng bài viết đơn lẻ và kiểm tra các quy tắc Cổng (Gating) và Sàn (Hard Floor).
-  - Khử trùng lặp nội dung chiến dịch (Bot Campaign) bằng thuật toán băm MinHash LSH: nếu phát hiện nhiều bài giống nhau trên $70\%$ thì gắn cờ `is_duplicate = True` và giảm điểm $CRS$ riêng lẻ nhưng tăng cảnh báo cấp chiến dịch.
-  - Thực hiện tổng hợp cửa sổ trượt (Sliding Windows: 5m, 15m, 60m, 24h) kèm cơ chế Watermarking 10 phút.
-  - Chạy thuật toán phát hiện bất thường:
-    - **Poisson / Z-score:** Đo độ lệch chuẩn của lượng bài viết ($V$) so với phân phối lịch sử cùng khung giờ.
-    - **EWMA (Exponentially Weighted Moving Average):** Nhạy bén phát hiện các cú sốc tăng đột ngột của tỷ lệ tiêu cực $\text{neg\_share}$.
-    - **CUSUM (Cumulative Sum):** Phát hiện các xu hướng tiêu cực âm ỉ kéo dài nhiều giờ.
+  - Tính toán điểm $CRS$ cho từng bài viết đơn lẻ (kèm `industry_multiplier` từ `configs/scoring_overrides.json`, `velocity`/`acceleration` từ `engagement_snapshots`, và giảm trừ spam/duplicate) rồi kiểm tra các quy tắc Cổng (Gating) và Sàn (Hard Floor).
+  - Khử trùng lặp nội dung chiến dịch (Bot Campaign) bằng thuật toán băm MinHash LSH (`src/processing/duplicate_detector.py`): nếu phát hiện nhiều bài giống nhau trên $70\%$ (trong cùng micro-batch hoặc đối chiếu `raw_posts` gần đây) thì gắn cờ `is_duplicate = True`, gán `cluster_id` chung, giảm điểm $CRS$ riêng lẻ và chặn Hard Floor.
+  - Tổng hợp cửa sổ trượt (`5m`, `15m`, `60m`, `24h`) theo `brand_metrics`, đối chiếu baseline 14 ngày để tính $BCI$ và `is_anomaly`, đồng thời đánh giá máy trạng thái cảnh báo (`src/alerts/dispatcher.py`) với anti-flapping cooldown.
 
 ---
 

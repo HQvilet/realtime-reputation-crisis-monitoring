@@ -79,9 +79,11 @@ Cơ sở dữ liệu được thiết kế tối ưu hóa cho dữ liệu chuỗ
 
 ```mermaid
 erDiagram
+    brand_registry ||--o{ post_entities : "links"
     brand_registry ||--o{ posts_scored : "monitors"
     brand_registry ||--o{ brand_metrics : "aggregates"
     brand_registry ||--o{ alerts : "triggers"
+    raw_posts ||--o{ post_entities : "extracted_from"
     raw_posts ||--o{ posts_scored : "extracted_from"
     raw_posts ||--o{ engagement_snapshots : "tracks"
 
@@ -114,6 +116,19 @@ erDiagram
         boolean is_truncated
     }
 
+    post_entities {
+        string post_id PK,FK
+        string brand_id PK,FK
+        string canonical_name
+        string role
+        text target_text
+        real link_confidence
+        boolean is_multi_brand
+        jsonb all_mentioned_brands
+        jsonb entity_details
+        timestamptz linked_at
+    }
+
     posts_scored {
         string post_id PK,FK
         string brand_id PK,FK
@@ -135,6 +150,10 @@ erDiagram
         boolean is_duplicate
         string cluster_id
         real crs
+        jsonb sentiment_probs
+        jsonb emotion_probs
+        jsonb crisis_probs
+        string model_version
         boolean is_high_risk
     }
 
@@ -198,23 +217,26 @@ Lưu trữ duy nhất một bản ghi bài viết gốc cho mỗi `post_id`, tr�
 - **Khóa chính:** `post_id`.
 - **Trường chính:** `platform`, `url`, `text`, `clean_text`, `author_id`, `created_at`, `scraped_at`.
 
-#### 3. `posts_scored` (Kết Quả Phân Tích NLP & Điểm Rủi Ro Khủng Hoảng)
-Là bảng chuỗi thời gian cốt lõi (Hypertable chia chunk theo ngày trên cột `created_at`). Mỗi bài viết có thể có nhiều bản ghi trong bảng này nếu nhắc tới nhiều thương hiệu với vai trò khác nhau (`primary`, `competitor`).
+#### 3. `post_entities` (Kết Quả Liên Kết Thực Thể Theo Thương Hiệu)
+Lưu riêng chi tiết nhận diện thương hiệu (`role`, `target_text`, `link_confidence`, `is_multi_brand`, `entity_details`) cho từng cặp `(post_id, brand_id)` tham chiếu tới `raw_posts` và `brand_registry`.
+
+#### 4. `posts_scored` (Kết Quả Phân Tích NLP & Điểm Rủi Ro Khủng Hoảng)
+Là bảng chuỗi thời gian cốt lõi (Hypertable chia chunk theo ngày trên cột `created_at`). Mỗi bài viết có thể có nhiều bản ghi trong bảng này nếu nhắc tới nhiều thương hiệu với vai trò khác nhau (`primary`, `competitor`, `secondary`).
 - **Khóa chính kết hợp:** `(post_id, brand_id, created_at)`.
-- **Trường tín hiệu NLP:** `neg_prob`, `anger_prob`, `disgust_prob`, `sentiment_label`, `topics`, `crisis_type`, `severity_topic`, `spam_prob`.
+- **Trường tín hiệu NLP:** `neg_prob`, `anger_prob`, `disgust_prob`, `sentiment_label`, `topics`, `crisis_type`, `severity_topic`, `spam_prob`, `sentiment_probs`, `emotion_probs`, `crisis_probs`, `model_version`, `is_duplicate`, `cluster_id`.
 - **Trường rủi ro:** `crs` (Crisis Risk Score 0..100), `is_high_risk` (cột ảo tự sinh `crs >= 70.0`).
 
-#### 4. `engagement_snapshots` (Lịch Sử Tương Tác Của Bài Viết)
+#### 5. `engagement_snapshots` (Lịch Sử Tương Tác Của Bài Viết)
 Lưu vết mức độ tương tác theo thời gian phục vụ tính toán tốc độ tăng trưởng ($v_t$) và gia tốc lan truyền ($a_t$). Tự động xóa sau 30 ngày.
 - **Khóa chính:** `(post_id, scraped_at)`.
 - **Trường đo lường:** `likes`, `comments`, `shares`, `followers`, `verified`, `velocity`, `acceleration`.
 
-#### 5. `brand_metrics` (Chỉ Số Cộng Gộp Cấp Thương Hiệu)
+#### 6. `brand_metrics` (Chỉ Số Cộng Gộp Cấp Thương Hiệu)
 Lưu trữ các chỉ số thống kê tổng hợp theo cửa sổ trượt (Hypertable chia chunk 7 ngày theo `window_start`).
 - **Khóa chính:** `(brand_id, window_start, window_size)`. Trong đó `window_size` gồm: `5m`, `15m`, `60m`, `24h`.
 - **Trường thống kê:** `volume`, `neg_share` (tỉ lệ bài tiêu cực), `n_high` (số bài có $CRS \ge 70$), `max_crs`, `p90_crs`, `unique_authors`, `platform_count`, `bci` (0..100), `level` (0..4), `is_anomaly`.
 
-#### 6. `alerts` (Nhật Ký Cảnh Báo & Phản Hồi Chuyên Viên)
+#### 7. `alerts` (Nhật Ký Cảnh Báo & Phản Hồi Chuyên Viên)
 Lưu vết sự kiện cảnh báo đã phát sinh, phục vụ gửi thông báo và thu thập phản hồi của con người (Feedback Loop).
 - **Khóa chính:** `alert_id` (UUID).
 - **Trường quản trị:** `brand_id`, `level`, `bci`, `top_crisis_type`, `top_post_ids` (JSON danh sách bài viết tiêu biểu), `summary` (tóm tắt từ LLM), `status` (`open`, `acknowledged`, `resolved`, `false_alarm`), `feedback_correct`.
@@ -285,7 +307,7 @@ Trong đó:
 - **Cổng nội dung:** Nếu $\text{neg\_prob} < 0.30$, lập tức chặn trần $CRS \le 20$. Bài viết tích cực hoặc trung tính dù có triệu lượt tương tác cũng tuyệt đối không bị coi là khủng hoảng.
 - **Sàn cho nguồn uy tín gặp sự cố nghiêm trọng:** Nếu $\text{severity\_topic} \ge 0.9$, $\text{neg\_prob} \ge 0.75$, $(\text{verified} = 1 \lor \text{author\_reach} \ge 0.8)$ và bài viết **không bị đánh dấu spam/trùng lặp** ($b < 0.5$), hệ thống **ép sàn $CRS \ge 70$** (Mức Nghiêm trọng) để kích hoạt xử lý ngay lập tức mà không cần chờ bài viết tăng tương tác. Chiến dịch spam/duplicate không được hưởng sàn này vì giảm trừ $b$ vẫn phải thắng.
 
-> Ghi chú triển khai: trong luồng Spark MVP, $P$ chỉ dùng `engagement_norm` (chuẩn hoá log10, đạt 1.0 tại ~$10^6$ tương tác có trọng số); `velocity_norm` và `acceleration_norm` cần baseline cửa sổ 14 ngày nên tạm bằng 0. `industry_multiplier` đọc từ `configs/scoring_overrides.json` (mặc định 1.0).
+> Ghi chú triển khai: trong luồng Spark hiện tại (`src/scoring/propagation.py`, `src/processing/duplicate_detector.py`, `src/scoring/crs.py`), hệ thống lưu `engagement_snapshots` để tính `velocity` và `acceleration` giữa các lần thu thập; chuẩn hoá `engagement_norm`, `velocity_norm`, `acceleration_norm` theo phân vị 14 ngày khi có đủ từ 20 mẫu lịch sử trở lên và dùng log10 proxy ở giai đoạn cold-start; phát hiện trùng lặp nội dung qua MinHash/LSH (`is_duplicate`, `cluster_id`) với ngưỡng tương đồng mặc định `0.70`; và đọc `industry_multiplier` từ `configs/scoring_overrides.json` (mặc định `1.0`).
 
 ---
 

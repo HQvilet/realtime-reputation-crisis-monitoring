@@ -122,3 +122,34 @@ def test_hard_floor_requires_trusted_source():
     )
     assert result.hard_floor_applied is False
     assert result.crs < 70.0
+
+
+def test_spam_and_duplicate_discount_and_block_hard_floor():
+    clean = compute_crs(
+        neg_prob=0.85,
+        severity=1.0,
+        source_reach=0.9,
+        verified=True,
+        engagement_norm=0.5,
+    )
+    dup = compute_crs(
+        neg_prob=0.85,
+        severity=1.0,
+        source_reach=0.9,
+        verified=True,
+        engagement_norm=0.5,
+        is_duplicate=True,
+    )
+    assert clean.hard_floor_applied is True
+    assert dup.hard_floor_applied is False
+    assert dup.spam_duplicate_penalty == pytest.approx(1.0)
+    assert dup.crs < clean.crs
+
+
+def test_industry_multiplier_scales_raw_crs():
+    base = compute_crs(neg_prob=0.70, severity=0.6, source_reach=0.4)
+    scaled = compute_crs(
+        neg_prob=0.70, severity=0.6, source_reach=0.4, industry_multiplier=1.2
+    )
+    assert scaled.industry_multiplier == pytest.approx(1.2)
+    assert scaled.crs == pytest.approx(base.crs * 1.2, rel=1e-4)

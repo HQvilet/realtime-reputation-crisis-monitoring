@@ -74,9 +74,7 @@ apply consistently.
 - Dashboard time range defaults to **last 1 year** because the bundled sample
   data spans 2007–2026 (`data/samples/news_ingestion_test.jsonl`). Switch to
   `now-24h` for live traffic.
-- BCI and alert panels stay empty until `brand_metrics` window aggregation and
-  alert dispatch are implemented; the remaining panels work with the current
-  Spark MVP output.
+- BCI (`brand_metrics`) and alert (`alerts`) panels are populated automatically at the end of each Spark micro-batch by `_run_bci_and_alerts` (`src/scoring/bci.py` and `src/alerts/dispatcher.py`). They stay empty only until at least one brand-linked post has been scored.
 - To reset Grafana state (users, manually edited dashboards), remove the
   `grafana_data` volume: `docker compose down` then `docker volume rm
   <project>_grafana_data`, or `docker compose down -v` (also drops Postgres/Kafka).

@@ -169,3 +169,26 @@ def test_analyze_many_classifies_in_one_batch_and_isolates_bad_posts():
     assert classifier.batch_sizes == [2]
     assert [item is not None for item in results] == [True, False, True]
     assert results[2].linked["post_id"] == "news-2"
+
+
+def test_analyze_many_marks_near_duplicate_campaign_posts():
+    classifier = FakeClassifier()
+    analyzer = PostAnalyzer(
+        classifier=classifier,
+        use_linking=False,
+        default_brand_id="vinfast",
+        use_dedup=True,
+    )
+    clone_text = "Xe điện VinFast gặp lỗi pin nghiêm trọng tại Hà Nội cần kiểm tra gấp"
+    results = analyzer.analyze_many(
+        [
+            payload(post_id="p1", created_at="2026-12-01T00:00:00Z", text=clone_text),
+            payload(post_id="p2", created_at="2026-12-01T00:01:00Z", text=clone_text + "!!!"),
+        ]
+    )
+    assert results[0] is not None and results[1] is not None
+    assert results[0].is_duplicate is False
+    assert results[1].is_duplicate is True
+    assert results[0].cluster_id is not None
+    assert results[1].cluster_id == results[0].cluster_id
+    assert results[1].brand_crs["vinfast"].crs < results[0].brand_crs["vinfast"].crs

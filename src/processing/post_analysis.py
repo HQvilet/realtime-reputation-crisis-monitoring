@@ -23,7 +23,7 @@ import logging
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from src.config import settings
 from src.processing.crisis_classifier import (
@@ -32,6 +32,10 @@ from src.processing.crisis_classifier import (
     get_classifier,
     model_files_present,
 )
+from src.processing.duplicate_detector import (
+    DuplicateMatch,
+    MinHashDuplicateDetector,
+)
 from src.scoring.crs import (
     ActivatedCrisis,
     CRSResult,
@@ -39,10 +43,13 @@ from src.scoring.crs import (
     author_reach,
     compute_crs,
     crisis_payload,
-    engagement_norm_proxy,
-    raw_engagement,
+    load_industry_multipliers,
     resolve_thresholds,
     severity_topic as compute_severity_topic,
+)
+from src.scoring.propagation import (
+    PropagationMetrics,
+    compute_propagation_metrics,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,9 +64,12 @@ class ScoredPost:
     activated: List[ActivatedCrisis]
     severity: float
     brand_crs: Dict[str, CRSResult]
+    is_duplicate: bool = False
+    cluster_id: Optional[str] = None
+    engagement_snapshot: Optional[Dict[str, Any]] = None
 
     def analysis(self) -> Dict[str, Any]:
-        return {
+        payload: Dict[str, Any] = {
             "model_version": self.classification.model_version,
             "sentiment_label": self.classification.sentiment_label,
             "sentiment_probs": {
@@ -78,6 +88,8 @@ class ScoredPost:
             },
             "top_crisis": self.classification.top_crisis,
             "spam_prob": round(float(self.classification.spam_prob), 6),
+            "is_duplicate": bool(self.is_duplicate),
+            "cluster_id": self.cluster_id,
             "crisis_type": crisis_payload(self.activated),
             "severity_topic": float(self.severity),
             "brands": {
@@ -85,6 +97,9 @@ class ScoredPost:
                 for brand_id, result in self.brand_crs.items()
             },
         }
+        if self.engagement_snapshot is not None:
+            payload["engagement_snapshot"] = self.engagement_snapshot
+        return payload
 
     def analysis_json(self) -> str:
         return json.dumps(self.analysis(), ensure_ascii=False)
@@ -107,6 +122,10 @@ class PostAnalyzer:
         thresholds: Optional[Mapping[str, float]] = None,
         use_linking: bool = True,
         default_brand_id: Optional[str] = None,
+        use_dedup: Optional[bool] = None,
+        duplicate_threshold: Optional[float] = None,
+        default_industry_multiplier: Optional[float] = None,
+        industry_multipliers: Optional[Mapping[str, float]] = None,
     ) -> None:
         self._linker = linker
         self._classifier = classifier
@@ -114,6 +133,27 @@ class PostAnalyzer:
         self.use_linking = use_linking
         self.default_brand_id = (
             default_brand_id.strip().lower() if default_brand_id else None
+        )
+        self.use_dedup = (
+            settings.duplicate_detection_enabled if use_dedup is None else bool(use_dedup)
+        )
+        self.duplicate_threshold = (
+            settings.duplicate_similarity_threshold
+            if duplicate_threshold is None
+            else float(duplicate_threshold)
+        )
+        loaded_default, loaded_map = load_industry_multipliers(
+            settings.scoring_overrides_path
+        )
+        self.default_industry_multiplier = (
+            loaded_default
+            if default_industry_multiplier is None
+            else max(0.0, float(default_industry_multiplier))
+        )
+        self.industry_multipliers = (
+            {str(k).strip().lower(): max(0.0, float(v)) for k, v in industry_multipliers.items()}
+            if industry_multipliers is not None
+            else loaded_map
         )
 
     @property
@@ -150,19 +190,35 @@ class PostAnalyzer:
         decoded: Mapping[str, Any],
         linked: Mapping[str, Any],
         classification: ClassificationResult,
+        *,
+        propagation: Optional[PropagationMetrics] = None,
+        duplicate_match: Optional[DuplicateMatch] = None,
     ) -> ScoredPost:
         """Turn one classification into activated labels + per-brand CRS."""
+        from src.streaming.spark_job import _parse_utc_timestamp
+
         activated = activate_crisis_types(classification.crisis_probs, self.thresholds)
         severity = compute_severity_topic(activated)
 
         reach = author_reach(decoded.get("followers"))
-        verified = bool(decoded.get("verified", False))
-        engagement = raw_engagement(
-            decoded.get("likes"),
-            decoded.get("comments"),
-            decoded.get("shares"),
-        )
-        engagement_norm = engagement_norm_proxy(engagement)
+        verified_raw = decoded.get("verified")
+        verified = bool(verified_raw) if verified_raw is not None else False
+        likes = int(decoded.get("likes") or 0)
+        comments = int(decoded.get("comments") or 0)
+        shares = int(decoded.get("shares") or 0)
+        followers = decoded.get("followers")
+
+        if propagation is None:
+            scraped_at = _parse_utc_timestamp(decoded["scraped_at"], "scraped_at")
+            propagation = compute_propagation_metrics(
+                likes=likes,
+                comments=comments,
+                shares=shares,
+                scraped_at=scraped_at,
+            )
+
+        is_duplicate = duplicate_match.is_duplicate if duplicate_match else False
+        cluster_id = duplicate_match.cluster_id if duplicate_match else None
 
         links = json.loads(linked.get("entity_links_json") or "[]")
         brand_ids = [link.get("brand_id") for link in links if link.get("brand_id")]
@@ -171,15 +227,34 @@ class PostAnalyzer:
 
         brand_crs: Dict[str, CRSResult] = {}
         for brand_id in brand_ids:
-            brand_crs[str(brand_id)] = compute_crs(
+            bid = str(brand_id)
+            multiplier = self.industry_multipliers.get(
+                bid.lower(), self.default_industry_multiplier
+            )
+            brand_crs[bid] = compute_crs(
                 neg_prob=classification.neg_prob,
                 anger_prob=classification.emotion_probs.get("anger", 0.0),
                 disgust_prob=classification.emotion_probs.get("disgust", 0.0),
                 severity=severity,
                 source_reach=reach,
                 verified=verified,
-                engagement_norm=engagement_norm,
+                velocity_norm=propagation.velocity_norm,
+                acceleration_norm=propagation.acceleration_norm,
+                engagement_norm=propagation.engagement_norm,
+                industry_multiplier=multiplier,
+                spam_prob=classification.spam_prob,
+                is_duplicate=is_duplicate,
             )
+
+        snapshot = {
+            "likes": max(0, likes),
+            "comments": max(0, comments),
+            "shares": max(0, shares),
+            "followers": int(followers) if followers is not None else None,
+            "verified": bool(verified_raw) if verified_raw is not None else None,
+            "velocity": float(propagation.velocity),
+            "acceleration": float(propagation.acceleration),
+        }
 
         return ScoredPost(
             linked=dict(linked),
@@ -187,6 +262,9 @@ class PostAnalyzer:
             activated=activated,
             severity=severity,
             brand_crs=brand_crs,
+            is_duplicate=is_duplicate,
+            cluster_id=cluster_id,
+            engagement_snapshot=snapshot,
         )
 
     def analyze(self, payload: Mapping[str, Any]) -> ScoredPost:
@@ -199,6 +277,8 @@ class PostAnalyzer:
         payloads: Sequence[Mapping[str, Any]],
         *,
         batch_size: int = 16,
+        propagation_by_post: Optional[Mapping[str, PropagationMetrics]] = None,
+        reference_posts: Sequence[Tuple[str, str]] = (),
     ) -> List[Optional[ScoredPost]]:
         """Analyze a batch, classifying all posts in as few ONNX calls as possible.
 
@@ -221,6 +301,15 @@ class PostAnalyzer:
         if not prepared:
             return results
 
+        dup_matches: Dict[str, DuplicateMatch] = {}
+        if self.use_dedup:
+            detector = MinHashDuplicateDetector(threshold=self.duplicate_threshold)
+            if reference_posts:
+                detector.seed_reference_posts(reference_posts)
+            dup_matches = detector.detect_batch(
+                [linked for _, _, linked in prepared]
+            )
+
         classifications = self.classifier.classify(
             [linked["text"] for _, _, linked in prepared],
             batch_size=batch_size,
@@ -229,7 +318,18 @@ class PostAnalyzer:
             prepared, classifications
         ):
             try:
-                results[index] = self._score(decoded, linked, classification)
+                pid = str(decoded.get("post_id") or "")
+                results[index] = self._score(
+                    decoded,
+                    linked,
+                    classification,
+                    propagation=(
+                        propagation_by_post.get(pid)
+                        if propagation_by_post is not None
+                        else None
+                    ),
+                    duplicate_match=dup_matches.get(pid),
+                )
             except Exception as exc:
                 logger.warning(
                     "Scoring failed for post %s: %s", decoded.get("post_id"), exc

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from itertools import chain
 from typing import Any, Dict, Iterable, Iterator, Mapping
@@ -122,6 +123,75 @@ def _get_analyzer():
     return _analyzer
 
 
+def _fetch_recent_posts_for_dedup(
+    conn: Any, *, hours: int = 24, limit: int = 2000
+) -> list[tuple[str, str]]:
+    """Load recent ``(post_id, text)`` pairs for cross-batch MinHash lookback."""
+    if hours <= 0:
+        return []
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=int(hours))
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT post_id, COALESCE(NULLIF(clean_text, ''), text) AS body
+            FROM raw_posts
+            WHERE scraped_at >= %s
+            ORDER BY scraped_at ASC
+            LIMIT %s;
+            """,
+            (cutoff, limit),
+        )
+        return [(str(row[0]), str(row[1])) for row in cur.fetchall() if row[1]]
+
+
+def _load_partition_context(
+    payloads: list[Dict[str, Any]],
+) -> tuple[Dict[str, Any], list[tuple[str, str]]]:
+    """Load prior snapshots, 14-day propagation baseline, and dedup history."""
+    from src.scoring.propagation import (
+        PropagationBaseline,
+        compute_propagation_metrics,
+        fetch_14d_propagation_baseline,
+        fetch_latest_snapshots,
+    )
+
+    prior_snapshots: Dict[str, Any] = {}
+    baseline = PropagationBaseline()
+    reference_posts: list[tuple[str, str]] = []
+
+    try:
+        import psycopg2
+
+        conn = psycopg2.connect(_db_dsn())
+        try:
+            prior_snapshots = fetch_latest_snapshots(
+                conn, [str(p.get("post_id") or "") for p in payloads]
+            )
+            baseline = fetch_14d_propagation_baseline(conn)
+            if settings.duplicate_detection_enabled:
+                reference_posts = _fetch_recent_posts_for_dedup(
+                    conn, hours=settings.duplicate_lookback_hours
+                )
+        finally:
+            conn.close()
+    except Exception as exc:
+        logger.warning("Could not load historical context from Postgres (%s); using batch-only defaults", exc)
+
+    propagation_by_post: Dict[str, Any] = {}
+    for payload in payloads:
+        pid = str(payload.get("post_id") or "")
+        scraped_at = _parse_utc_timestamp(payload["scraped_at"], "scraped_at")
+        propagation_by_post[pid] = compute_propagation_metrics(
+            likes=payload.get("likes"),
+            comments=payload.get("comments"),
+            shares=payload.get("shares"),
+            scraped_at=scraped_at,
+            prior=prior_snapshots.get(pid),
+            baseline=baseline,
+        )
+    return propagation_by_post, reference_posts
+
+
 def _analyze_partition(pdf_iterator: Iterator[Any]) -> Iterator[Any]:
     """Link entities + run the Phase-B classifier for one Arrow partition.
 
@@ -146,13 +216,15 @@ def _analyze_partition(pdf_iterator: Iterator[Any]) -> Iterator[Any]:
         payloads = [
             decode_raw_mention(value) for value in frame["value"].tolist()
         ]
-        # Classify the whole micro-batch in as few ONNX calls as possible; the
-        # per-post fallback below keeps a single bad article from failing it.
-        scored_batch = (
-            analyzer.analyze_many(payloads)
-            if analyzer is not None
-            else [None] * len(payloads)
-        )
+        if analyzer is not None and payloads:
+            propagation_by_post, reference_posts = _load_partition_context(payloads)
+            scored_batch = analyzer.analyze_many(
+                payloads,
+                propagation_by_post=propagation_by_post,
+                reference_posts=reference_posts,
+            )
+        else:
+            scored_batch = [None] * len(payloads)
         rows = []
         for payload, scored in zip(payloads, scored_batch):
             if scored is not None:
@@ -297,8 +369,8 @@ def _scored_values(record: Mapping[str, Any], link: Mapping[str, Any], analysis:
         json.dumps(analysis.get("crisis_type") or [], ensure_ascii=False),
         float(analysis.get("severity_topic", 0.0)),
         float(analysis.get("spam_prob", 0.0)),
-        False,
-        None,
+        bool(analysis.get("is_duplicate", False)),
+        analysis.get("cluster_id"),
         float(brand_score.get("crs", 0.0)),
         json.dumps(analysis.get("sentiment_probs") or {}, ensure_ascii=False),
         json.dumps(emotion_probs, ensure_ascii=False),
@@ -307,8 +379,26 @@ def _scored_values(record: Mapping[str, Any], link: Mapping[str, Any], analysis:
     )
 
 
+def _snapshot_values(record: Mapping[str, Any], analysis: Mapping[str, Any]):
+    """Build one ``engagement_snapshots`` tuple from an analyzed post."""
+    snapshot = analysis.get("engagement_snapshot")
+    if not isinstance(snapshot, Mapping):
+        return None
+    return (
+        record["post_id"],
+        _parse_utc_timestamp(record["scraped_at"], "scraped_at"),
+        int(snapshot.get("likes", 0) or 0),
+        int(snapshot.get("comments", 0) or 0),
+        int(snapshot.get("shares", 0) or 0),
+        snapshot.get("followers"),
+        snapshot.get("verified"),
+        float(snapshot.get("velocity", 0.0) or 0.0),
+        float(snapshot.get("acceleration", 0.0) or 0.0),
+    )
+
+
 def _write_partition(rows: Iterable[Any]) -> None:
-    """Batch-upsert posts, entity links and CRS scores from a Spark partition."""
+    """Batch-upsert posts, entity links, snapshots and CRS scores from a Spark partition."""
     iterator = iter(rows)
     first = next(iterator, None)
     if first is None:
@@ -317,14 +407,22 @@ def _write_partition(rows: Iterable[Any]) -> None:
     import psycopg2
     from psycopg2.extras import execute_values
 
+    from src.scoring.propagation import upsert_engagement_snapshots
+
     connection = psycopg2.connect(_db_dsn())
+    total_raw = 0
+    total_entities = 0
+    total_scored = 0
+    total_snapshots = 0
     try:
         batch = []
 
         def flush(items: list[Any]) -> None:
+            nonlocal total_raw, total_entities, total_scored, total_snapshots
             raw_posts = []
             entity_rows = []
             scored_rows = []
+            snapshot_rows_by_key = {}
             for row in items:
                 record = row.asDict(recursive=True)
                 raw_posts.append(
@@ -352,6 +450,10 @@ def _write_partition(rows: Iterable[Any]) -> None:
                             "Dropping invalid text_analysis_json for post %s",
                             record.get("post_id"),
                         )
+                if analysis is not None:
+                    snap_row = _snapshot_values(record, analysis)
+                    if snap_row is not None:
+                        snapshot_rows_by_key[(snap_row[0], snap_row[1])] = snap_row
                 for link in json.loads(record["entity_links_json"]):
                     entity_rows.append(
                         (
@@ -369,6 +471,7 @@ def _write_partition(rows: Iterable[Any]) -> None:
                     if analysis is not None:
                         scored_rows.append(_scored_values(record, link, analysis))
 
+            snapshot_rows = list(snapshot_rows_by_key.values())
             with connection.cursor() as cursor:
                 execute_values(cursor, _UPSERT_RAW_POSTS, raw_posts, page_size=100)
                 if entity_rows:
@@ -379,6 +482,8 @@ def _write_partition(rows: Iterable[Any]) -> None:
                         template="(%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb)",
                         page_size=100,
                     )
+                if snapshot_rows:
+                    upsert_engagement_snapshots(cursor, snapshot_rows, page_size=100)
                 if scored_rows:
                     execute_values(
                         cursor,
@@ -388,6 +493,10 @@ def _write_partition(rows: Iterable[Any]) -> None:
                         page_size=100,
                     )
             connection.commit()
+            total_raw += len(raw_posts)
+            total_entities += len(entity_rows)
+            total_scored += len(scored_rows)
+            total_snapshots += len(snapshot_rows)
 
         for row in chain((first,), iterator):
             batch.append(row)
@@ -396,6 +505,13 @@ def _write_partition(rows: Iterable[Any]) -> None:
                 batch.clear()
         if batch:
             flush(batch)
+        logger.info(
+            "Partition upsert complete: raw_posts=%d post_entities=%d snapshots=%d posts_scored=%d",
+            total_raw,
+            total_entities,
+            total_snapshots,
+            total_scored,
+        )
     except Exception:
         connection.rollback()
         raise
@@ -422,11 +538,41 @@ def _run_bci_and_alerts(spark: Any, since_ts: datetime, batch_id: int) -> None:
                 (since_ts,),
             )
             touched = [(row[0], row[1]) for row in cur.fetchall()]
+            cur.execute(
+                """
+                SELECT COUNT(*), COUNT(*) FILTER (WHERE crs >= 70.0)
+                FROM posts_scored
+                WHERE scored_at >= %s;
+                """,
+                (since_ts,),
+            )
+            scored_cnt, high_risk_cnt = cur.fetchone()
         if not touched:
+            logger.info("[batch=%s] No new brand-linked posts scored in this batch", batch_id)
             return
 
+        touched_brands = sorted({brand for brand, _ in touched})
         metrics = aggregate_brand_windows(conn, touched)
         dispatched = process_brand_alerts(conn, metrics)
+        logger.info(
+            "[batch=%s] Scored: posts=%d high_risk=%d brands=%s | brand_metrics_updated=%d alerts_dispatched=%d",
+            batch_id,
+            scored_cnt,
+            high_risk_cnt,
+            touched_brands,
+            len(metrics),
+            len(dispatched),
+        )
+        for event in dispatched:
+            logger.info(
+                "[batch=%s] Alert %s: brand=%s level=%s bci=%.1f summary=%s",
+                batch_id,
+                event.get("action"),
+                event.get("brand_id"),
+                event.get("level"),
+                float(event.get("bci", 0.0)),
+                event.get("summary"),
+            )
         if dispatched and settings.kafka_alerts_topic:
             rows = [
                 (
@@ -441,12 +587,6 @@ def _run_bci_and_alerts(spark: Any, since_ts: datetime, batch_id: int) -> None:
                 .option("kafka.bootstrap.servers", settings.kafka_bootstrap_servers)
                 .option("topic", settings.kafka_alerts_topic)
                 .save()
-            )
-            logger.info(
-                "Spark micro-batch %s: updated %d brand_metrics windows, dispatched %d alerts",
-                batch_id,
-                len(metrics),
-                len(dispatched),
             )
     except Exception:
         conn.rollback()
@@ -534,13 +674,14 @@ def _process_batch(batch_df: Any, batch_id: int) -> None:
     from pyspark.sql import Window
     from pyspark.sql import functions as F
 
+    t0 = time.monotonic()
     batch_df.persist()
     try:
         invalid = batch_df.filter(F.col("_error").isNotNull())
         invalid_count = invalid.count()
         if invalid_count:
             logger.warning(
-                "Spark micro-batch %s sent %d invalid messages to %s",
+                "[batch=%s] Sending %d invalid messages to %s",
                 batch_id,
                 invalid_count,
                 settings.kafka_dead_letter_topic,
@@ -563,8 +704,9 @@ def _process_batch(batch_df: Any, batch_id: int) -> None:
             ).option("topic", settings.kafka_dead_letter_topic).save()
 
         valid = batch_df.filter(F.col("_error").isNull())
-        if not valid.limit(1).count():
-            logger.info("Processed Spark micro-batch %s with no valid messages", batch_id)
+        valid_count = valid.count()
+        if not valid_count:
+            logger.info("[batch=%s] Empty valid set (invalid=%d)", batch_id, invalid_count)
             return
 
         latest = Window.partitionBy("_record.post_id").orderBy(
@@ -577,11 +719,19 @@ def _process_batch(batch_df: Any, batch_id: int) -> None:
             .filter(F.col("_row_number") == 1)
             .select(F.col("value").cast("string").alias("value"))
         )
+        distinct_count = distinct_posts.count()
+        logger.info(
+            "[batch=%s] Start: valid=%d invalid=%d distinct_posts=%d",
+            batch_id,
+            valid_count,
+            invalid_count,
+            distinct_count,
+        )
         linked = distinct_posts.mapInPandas(_analyze_partition, schema=_output_schema())
         batch_started_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         linked.rdd.foreachPartition(_write_partition)
         _run_bci_and_alerts(batch_df.sparkSession, batch_started_at, batch_id)
-        logger.info("Processed Spark micro-batch %s", batch_id)
+        logger.info("[batch=%s] Completed in %.2fs", batch_id, time.monotonic() - t0)
     finally:
         batch_df.unpersist()
 
@@ -621,10 +771,16 @@ def run() -> None:
         .start()
     )
     logger.info(
-        "Spark streaming started: topic=%s consumer_group=%s checkpoint=%s",
+        "Spark streaming started: topic=%s consumer_group=%s checkpoint=%s "
+        "trigger=%ss max_offsets=%s ner=%s tier1=%s text_analysis=%s",
         settings.kafka_raw_topic,
         settings.kafka_consumer_group or "(random)",
         settings.spark_checkpoint_location,
+        settings.spark_trigger_interval_seconds,
+        settings.spark_max_offsets_per_trigger,
+        settings.ner_enabled,
+        settings.entity_linking_tier1_enabled,
+        settings.text_analysis_enabled,
     )
     try:
         query.awaitTermination()

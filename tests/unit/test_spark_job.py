@@ -5,6 +5,8 @@ import pytest
 
 from src.streaming.spark_job import (
     InvalidStreamMessage,
+    _scored_values,
+    _snapshot_values,
     decode_raw_mention,
     link_raw_mention,
 )
@@ -97,3 +99,49 @@ def test_link_raw_mention_serializes_target_link_without_scoring_fields():
             ],
         }
     ]
+
+
+def test_scored_and_snapshot_values_preserve_dedup_and_propagation_fields():
+    record = {
+        "post_id": "news-123",
+        "platform": "news",
+        "url": "https://example.test/article",
+        "lang": "vi",
+        "created_at": "2026-11-29T14:30:00Z",
+        "scraped_at": "2026-11-29T14:32:15Z",
+    }
+    link = {"brand_id": "vinfast", "role": "primary", "link_confidence": 0.95}
+    analysis = {
+        "neg_prob": 0.8,
+        "emotion_probs": {"anger": 0.6, "disgust": 0.2},
+        "sentiment_label": "negative",
+        "topics": [],
+        "crisis_type": [],
+        "severity_topic": 0.9,
+        "spam_prob": 0.1,
+        "is_duplicate": True,
+        "cluster_id": "dup_abc123",
+        "brands": {"vinfast": {"crs": 25.0}},
+        "sentiment_probs": {"negative": 0.8},
+        "crisis_probs": {},
+        "model_version": "test/v1",
+        "engagement_snapshot": {
+            "likes": 12,
+            "comments": 3,
+            "shares": 1,
+            "followers": 500,
+            "verified": False,
+            "velocity": 14.5,
+            "acceleration": 4.2,
+        },
+    }
+
+    scored = _scored_values(record, link, analysis)
+    snap = _snapshot_values(record, analysis)
+
+    assert scored[17] is True
+    assert scored[18] == "dup_abc123"
+    assert snap is not None
+    assert snap[0] == "news-123"
+    assert snap[2:5] == (12, 3, 1)
+    assert snap[7:9] == (14.5, 4.2)

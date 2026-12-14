@@ -4,7 +4,7 @@ Docker Compose runs the single Kafka node in KRaft combined broker/controller mo
 
 Kafka UI is available at `http://localhost:8080`. It connects to Kafka over the Compose-only `kafka:29092` internal listener; host tools and the ingestion service use `localhost:9092` through the external listener.
 
-The ingestion service publishes UTF-8 JSON records to `raw_mentions` and malformed records to `dead_letter`. Create these topics before running in environments where broker auto-creation is disabled. The documented retention defaults are 7 days for `raw_mentions` and 14 days for `dead_letter`; topic retention is configured on the Kafka broker, not by the Python producer.
+The ingestion service publishes UTF-8 JSON records to `raw_mentions` and malformed records to `dead_letter`. The Spark job also publishes crisis alert events (`create`, `escalate`, `resolve`) to `alerts`. In Docker Compose, `kafka-init` creates `raw_mentions`, `dead_letter`, and `alerts` before Spark starts. The documented retention defaults are 7 days for `raw_mentions`, 30 days for `alerts`, and 14 days for `dead_letter`; topic retention is configured on the Kafka broker, not by the Python producer.
 
 Run the service from the repository root with `python -m src.ingestion.service`. It reads `.env` and publishes with `post_id` as the Kafka key. If Kafka is unavailable, messages are persisted to the SQLite file at `INGESTION_SPOOL_PATH` and sent in order when connectivity returns.
 
@@ -34,7 +34,7 @@ Set `INGESTION_SOURCES_JSON` to a JSON array. Each source has its own polling in
 ]
 ```
 
-Apify sources use `APIFY_API_TOKEN`. The JSONL adapter is a simple bridge for crawler tools that export one JSON object per line. To integrate another tool directly, implement `SourceAdapter.fetch_records()` in `src/ingestion/adapters.py` and register it in `build_adapter`.
+Apify sources support single `APIFY_API_TOKEN` or rotating pools via `APIFY_API_TOKENS`, and sources with `"use_brand_registry": true` dynamically build queries from active rows in PostgreSQL `brand_registry`. Public Reddit feeds can be polled without Apify via `"type": "reddit"` (using Reddit `.json` with automatic Arctic Shift fallback). The JSONL adapter is a simple bridge for crawler tools that export one JSON object per line. To integrate another tool directly, implement `SourceAdapter.fetch_records()` in `src/ingestion/adapters.py` and register it in `build_adapter`.
 
 ## Canonical message
 

@@ -1,0 +1,19 @@
+{
+  "default_industry_multiplier": 1.0,
+  "industry_multipliers": {
+    "vinfast": 1.0,
+    "shopee": 1.0,
+    "lazada": 1.0,
+    "grab": 1.0,
+    "be": 1.0,
+    "vng": 1.0,
+    "garena": 1.0,
+    "vtc_game": 1.0,
+    "mihoyo": 1.0,
+    "sony_playstation": 1.0,
+    "nintendo": 1.0,
+    "krafton": 1.0,
+    "tencent": 1.0,
+    "nvidia": 1.0
+  }
+}

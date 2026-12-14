@@ -30,9 +30,9 @@ Kiến trúc hệ thống được xây dựng theo mô hình **Stream Processin
 ```mermaid
 flowchart TD
     subgraph INGESTION["1. TẦNG THU THẬP DỮ LIỆU (Ingestion Layer)"]
-        A1["Apify Actors / Social Scrapers<br/>(Facebook, TikTok, YouTube, Threads, X)"]
-        A2["News & Press Crawlers<br/>(Google News, RSS Báo chí)"]
-        A3["Adapter & Schema Normalizer<br/>(Chuẩn hóa schema raw_mentions, gán fallback null)"]
+        A1["Apify Actors / Token Pool<br/>(Facebook, X/Twitter, Reddit...)"]
+        A2["Reddit Free JSON & JSONL Crawlers<br/>(Reddit .json / Arctic Shift / Local JSONL)"]
+        A3["Adapter & Schema Normalizer<br/>(Chuẩn hóa schema raw_mentions, SQLite Spool)"]
         A1 --> A3
         A2 --> A3
     end
@@ -72,6 +72,7 @@ flowchart TD
     subgraph STORAGE["4. TẦNG LƯU TRỮ (TimescaleDB / PostgreSQL)"]
         DB1[("brand_registry<br/>(Catalog thương hiệu, aliases, products)")]
         DB2[("raw_posts<br/>(Lưu vết bài gốc thô 1 bản/post_id)")]
+        DB2E[("post_entities<br/>(Chi tiết liên kết thực thể theo brand)")]
         DB3[("posts_scored<br/>(Hypertable 1d chunk, Target sentiment, CRS)")]
         DB4[("engagement_snapshots<br/>(Hypertable 1d chunk, Likes/Comments/Shares history)")]
         DB5[("brand_metrics<br/>(Hypertable 7d chunk, BCI, Z-score, Anomaly)")]
@@ -86,6 +87,7 @@ flowchart TD
     end
 
     S1 -->|Upsert foreachBatch| DB2
+    S1 -->|Upsert foreachBatch| DB2E
     S1 -->|Upsert foreachBatch| DB3
     S1 -->|Upsert foreachBatch| DB4
     S4 -->|Upsert foreachBatch| DB5
@@ -206,7 +208,7 @@ Khủng hoảng danh tiếng có tính chất leo thang theo thời gian. Một 
 
 Hệ thống được đóng gói sẵn sàng cho việc triển khai linh hoạt (cục bộ bằng Docker Compose hoặc trên hạ tầng đám mây):
 
-- **Zookeeper & Kafka Broker:** Cấu hình chuẩn trong docker-compose.yml, hỗ trợ lưu trữ thông điệp bền vững.
-- **TimescaleDB (PostgreSQL 15):** Khởi tạo schema tự động qua các kịch bản SQL cấu hình cơ sở dữ liệu.
-- **Grafana Server:** Đi kèm sẵn datasource kết nối PostgreSQL, tự động nạp bảng điều khiển qua provisioning.
-- **PySpark Streaming Job:** Chạy độc lập dưới dạng tiến trình Python quản lý bởi systemd hoặc Kubernetes Pod, đọc cấu hình từ file môi trường .env.
+- **Kafka Broker (KRaft Mode):** Cấu hình chuẩn trong `docker-compose.yml` (`confluentinc/cp-kafka:7.5.0` ở chế độ KRaft không dùng ZooKeeper), kèm service `kafka-init` khởi tạo sẵn `raw_mentions`, `dead_letter`, `alerts` và `kafka-ui`.
+- **TimescaleDB (PostgreSQL 15):** Khởi tạo schema tự động qua các kịch bản SQL trong `configs/postgres/` (`01_init_schema.sql` .. `04_text_analysis.sql`).
+- **Grafana Server:** Đi kèm sẵn datasource kết nối PostgreSQL, tự động nạp bảng điều khiển qua provisioning (`configs/grafana/dashboards/reputation-overview.json`).
+- **PySpark Streaming Job:** Chạy container `spark` (`Dockerfile.spark`) hoặc tiến trình Python đọc cấu hình từ `.env` và `configs/scoring_overrides.json`.
