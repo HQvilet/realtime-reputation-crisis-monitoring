@@ -56,6 +56,7 @@ class Settings:
     apify_api_token: str | None
     apify_api_tokens: tuple[str, ...]
     apify_rate_limit_cooldown_seconds: int
+    ingestion_sources_file: str
     ingestion_sources_json: str
     ingestion_spool_path: str
     ingestion_kafka_retries: int
@@ -110,7 +111,10 @@ class Settings:
             apify_rate_limit_cooldown_seconds=int(
                 os.getenv("APIFY_RATE_LIMIT_COOLDOWN_SECONDS", "300")
             ),
-            ingestion_sources_json=os.getenv("INGESTION_SOURCES_JSON", "[]"),
+            ingestion_sources_file=os.getenv(
+                "INGESTION_SOURCES_FILE", "configs/ingestion_sources.json"
+            ).strip(),
+            ingestion_sources_json=os.getenv("INGESTION_SOURCES_JSON", "").strip(),
             ingestion_spool_path=os.getenv("INGESTION_SPOOL_PATH", "data/ingestion/kafka_spool.sqlite3"),
             ingestion_kafka_retries=int(os.getenv("INGESTION_KAFKA_RETRIES", "3")),
             ingestion_kafka_retry_backoff_seconds=float(

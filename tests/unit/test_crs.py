@@ -153,3 +153,29 @@ def test_industry_multiplier_scales_raw_crs():
     )
     assert scaled.industry_multiplier == pytest.approx(1.2)
     assert scaled.crs == pytest.approx(base.crs * 1.2, rel=1e-4)
+
+
+def test_propagation_weight_redistribution_for_single_snapshot():
+    with_v0 = compute_crs(
+        neg_prob=0.6,
+        severity=0.5,
+        source_reach=0.3,
+        velocity_norm=0.6,
+        engagement_norm=0.3,
+        has_velocity=True,
+        has_acceleration=False,
+    )
+    # P = (2/3)*0.6 + (1/3)*0.3 = 0.5
+    assert with_v0.propagation_risk == pytest.approx(0.5)
+
+    engagement_only = compute_crs(
+        neg_prob=0.6,
+        severity=0.5,
+        source_reach=0.3,
+        velocity_norm=0.9,
+        engagement_norm=0.4,
+        has_velocity=False,
+        has_acceleration=False,
+    )
+    # P = 0.75 * 0.4 = 0.30 (ignores velocity_norm when has_velocity=False)
+    assert engagement_only.propagation_risk == pytest.approx(0.30)

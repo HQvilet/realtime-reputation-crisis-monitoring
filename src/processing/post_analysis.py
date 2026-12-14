@@ -210,11 +210,13 @@ class PostAnalyzer:
 
         if propagation is None:
             scraped_at = _parse_utc_timestamp(decoded["scraped_at"], "scraped_at")
+            created_at = _parse_utc_timestamp(decoded["created_at"], "created_at")
             propagation = compute_propagation_metrics(
                 likes=likes,
                 comments=comments,
                 shares=shares,
                 scraped_at=scraped_at,
+                created_at=created_at,
             )
 
         is_duplicate = duplicate_match.is_duplicate if duplicate_match else False
@@ -241,6 +243,8 @@ class PostAnalyzer:
                 velocity_norm=propagation.velocity_norm,
                 acceleration_norm=propagation.acceleration_norm,
                 engagement_norm=propagation.engagement_norm,
+                has_velocity=propagation.has_velocity,
+                has_acceleration=propagation.has_acceleration,
                 industry_multiplier=multiplier,
                 spam_prob=classification.spam_prob,
                 is_duplicate=is_duplicate,

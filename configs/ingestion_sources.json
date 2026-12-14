@@ -1,0 +1,10 @@
+[
+  {
+    "name": "news-jsonl-test",
+    "type": "jsonl",
+    "path": "data/samples/news_ingestion_test.jsonl",
+    "platform": "news",
+    "interval_seconds": 3600,
+    "enabled": true
+  }
+]

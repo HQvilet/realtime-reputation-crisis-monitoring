@@ -62,6 +62,7 @@ HARD_FLOOR_REACH = 0.8
 HARD_FLOOR_CRS = 70.0
 SPAM_DUPLICATE_HARD_FLOOR_MAX = 0.50
 SPAM_DUPLICATE_DISCOUNT_WEIGHT = 0.70
+SINGLE_SNAPSHOT_ENGAGEMENT_FALLBACK_WEIGHT = 0.75
 
 # Default author reach for anonymous posts (docs/data_architecture.md 4.2).
 ANONYMOUS_AUTHOR_REACH = 0.2
@@ -237,6 +238,8 @@ def compute_crs(
     velocity_norm: float = 0.0,
     acceleration_norm: float = 0.0,
     engagement_norm: float = 0.0,
+    has_velocity: bool = True,
+    has_acceleration: bool = True,
     industry_multiplier: float = 1.0,
     spam_prob: float = 0.0,
     is_duplicate: bool = False,
@@ -259,11 +262,20 @@ def compute_crs(
         + 0.30 * severity
     )
     source_risk = 0.70 * source_reach + 0.30 * (1.0 if verified else 0.0)
-    propagation_risk = (
-        0.50 * velocity_norm
-        + 0.25 * acceleration_norm
-        + 0.25 * engagement_norm
-    )
+    if has_velocity and has_acceleration:
+        propagation_risk = (
+            0.50 * velocity_norm
+            + 0.25 * acceleration_norm
+            + 0.25 * engagement_norm
+        )
+    elif has_velocity:
+        # Single snapshot with estimated v0 (no acceleration yet):
+        # redistribute the 0.25 acceleration weight in 2:1 ratio.
+        propagation_risk = (2.0 / 3.0) * velocity_norm + (1.0 / 3.0) * engagement_norm
+    else:
+        # Single snapshot without trustworthy created_at: conservative
+        # engagement-only fallback.
+        propagation_risk = SINGLE_SNAPSHOT_ENGAGEMENT_FALLBACK_WEIGHT * engagement_norm
 
     raw = min(
         100.0,

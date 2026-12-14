@@ -181,11 +181,13 @@ def _load_partition_context(
     for payload in payloads:
         pid = str(payload.get("post_id") or "")
         scraped_at = _parse_utc_timestamp(payload["scraped_at"], "scraped_at")
+        created_at = _parse_utc_timestamp(payload["created_at"], "created_at")
         propagation_by_post[pid] = compute_propagation_metrics(
             likes=payload.get("likes"),
             comments=payload.get("comments"),
             shares=payload.get("shares"),
             scraped_at=scraped_at,
+            created_at=created_at,
             prior=prior_snapshots.get(pid),
             baseline=baseline,
         )

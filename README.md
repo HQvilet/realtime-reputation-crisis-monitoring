@@ -25,7 +25,7 @@ Apify / Reddit / JSONL -> Kafka (`raw_mentions` / `dead_letter`) -> Spark Struct
 1. Set up a Python environment
 2. Create `.env` from `.env.example`
 3. Run `docker compose up --build -d` to start Kafka, Postgres, and the Spark analysis stream
-4. Configure `INGESTION_SOURCES_JSON` and `APIFY_API_TOKEN` in `.env`
+4. Configure crawl sources in `configs/ingestion_sources.json` (or point `INGESTION_SOURCES_FILE` to a custom JSON file; see `configs/ingestion_sources.example.json`) and set `APIFY_API_TOKEN` / `APIFY_API_TOKENS` in `.env` if using Apify sources
 5. Run `python -m src.ingestion.service` to poll configured crawler adapters and publish to Kafka; follow Spark with `docker compose logs -f spark`
 6. Open Grafana at http://localhost:3000 (default `admin` / `admin`) — the TimescaleDB datasource and the `Reputation & Crisis Monitoring` dashboard are provisioned automatically
 

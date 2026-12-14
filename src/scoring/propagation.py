@@ -11,6 +11,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from src.scoring.crs import engagement_norm_proxy, raw_engagement
 
 MIN_DELTA_HOURS = 1.0 / 60.0  # floor at 1 minute to avoid tiny-interval spikes
+MIN_INITIAL_AGE_HOURS = 0.25  # floor at 15 minutes for single-snapshot v0 estimation
 MIN_PERCENTILE_SAMPLES = 20
 VELOCITY_LOG_SCALE = 4.0  # 10^4 weighted interactions/hour -> 1.0 in cold-start proxy
 
@@ -79,6 +80,9 @@ class PropagationMetrics:
     engagement_norm: float
     velocity_norm: float
     acceleration_norm: float
+    has_velocity: bool = True
+    has_acceleration: bool = True
+    is_estimated_velocity: bool = False
 
 
 def compute_propagation_metrics(
@@ -87,15 +91,26 @@ def compute_propagation_metrics(
     comments: Optional[int | float],
     shares: Optional[int | float],
     scraped_at: datetime,
+    created_at: Optional[datetime] = None,
     prior: Optional[PriorSnapshot] = None,
     baseline: Optional[PropagationBaseline] = None,
 ) -> PropagationMetrics:
-    """Compute velocity, acceleration, and normalized propagation components."""
+    """Compute velocity, acceleration, and normalized propagation components.
+
+    When ``prior`` is absent (single snapshot), estimates initial velocity
+    ``v0 = E / max(scraped_at - created_at, 15m)`` if ``created_at`` is strictly
+    earlier than ``scraped_at``. Otherwise marks ``has_velocity=False`` so CRS
+    can redistribute propagation weights cleanly.
+    """
     current_eng = raw_engagement(likes, comments, shares)
     current_ts = _ensure_utc(scraped_at)
 
     velocity = 0.0
     acceleration = 0.0
+    has_velocity = False
+    has_acceleration = False
+    is_estimated_velocity = False
+
     if prior is not None:
         prev_ts = _ensure_utc(prior.scraped_at)
         if current_ts > prev_ts:
@@ -106,20 +121,32 @@ def compute_propagation_metrics(
             prev_eng = raw_engagement(prior.likes, prior.comments, prior.shares)
             velocity = max(0.0, (current_eng - prev_eng) / delta_hours)
             acceleration = max(0.0, velocity - max(0.0, float(prior.velocity)))
+            has_velocity = True
+            has_acceleration = True
+    elif created_at is not None:
+        created_ts = _ensure_utc(created_at)
+        if current_ts > created_ts:
+            age_hours = max(
+                (current_ts - created_ts).total_seconds() / 3600.0,
+                MIN_INITIAL_AGE_HOURS,
+            )
+            velocity = max(0.0, current_eng / age_hours)
+            has_velocity = True
+            is_estimated_velocity = True
 
     if baseline and len(baseline.engagements) >= MIN_PERCENTILE_SAMPLES:
         eng_norm = empirical_percentile(current_eng, baseline.engagements)
     else:
         eng_norm = engagement_norm_proxy(current_eng)
 
-    if velocity <= 0.0:
+    if not has_velocity or velocity <= 0.0:
         vel_norm = 0.0
     elif baseline and len(baseline.velocities) >= MIN_PERCENTILE_SAMPLES:
         vel_norm = empirical_percentile(velocity, baseline.velocities)
     else:
         vel_norm = velocity_norm_proxy(velocity)
 
-    if acceleration <= 0.0:
+    if not has_acceleration or acceleration <= 0.0:
         acc_norm = 0.0
     elif baseline and len(baseline.accelerations) >= MIN_PERCENTILE_SAMPLES:
         acc_norm = empirical_percentile(acceleration, baseline.accelerations)
@@ -133,6 +160,9 @@ def compute_propagation_metrics(
         engagement_norm=round(eng_norm, 6),
         velocity_norm=round(vel_norm, 6),
         acceleration_norm=round(acc_norm, 6),
+        has_velocity=has_velocity,
+        has_acceleration=has_acceleration,
+        is_estimated_velocity=is_estimated_velocity,
     )
 
 

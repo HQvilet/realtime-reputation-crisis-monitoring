@@ -78,3 +78,41 @@ def test_empirical_percentile_baseline_used_when_sufficient_samples():
     assert metrics.velocity_norm == pytest.approx(20 / 25)
     assert metrics.acceleration_norm == pytest.approx(1.0)
     assert metrics.engagement_norm == pytest.approx(10 / 25)
+    assert metrics.has_velocity is True
+    assert metrics.has_acceleration is True
+    assert metrics.is_estimated_velocity is False
+
+
+def test_single_snapshot_estimates_initial_velocity_from_post_age():
+    created = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+    # 5 minutes after creation -> floored to 15m (0.25h)
+    scraped_fresh = created + timedelta(minutes=5)
+    # 10 hours after creation -> actual age 10h
+    scraped_old = created + timedelta(hours=10)
+
+    # E = 100 + 2*20 + 3*10 = 170
+    fresh = compute_propagation_metrics(
+        likes=100, comments=20, shares=10, scraped_at=scraped_fresh, created_at=created
+    )
+    old = compute_propagation_metrics(
+        likes=100, comments=20, shares=10, scraped_at=scraped_old, created_at=created
+    )
+
+    assert fresh.velocity == pytest.approx(170.0 / 0.25)
+    assert old.velocity == pytest.approx(170.0 / 10.0)
+    assert fresh.velocity_norm > old.velocity_norm
+    assert fresh.has_velocity is True
+    assert fresh.has_acceleration is False
+    assert fresh.is_estimated_velocity is True
+    assert fresh.acceleration == 0.0
+
+
+def test_single_snapshot_with_equal_timestamps_disables_velocity():
+    ts = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
+    metrics = compute_propagation_metrics(
+        likes=50, comments=10, shares=5, scraped_at=ts, created_at=ts
+    )
+    assert metrics.has_velocity is False
+    assert metrics.has_acceleration is False
+    assert metrics.velocity == 0.0
+    assert metrics.velocity_norm == 0.0

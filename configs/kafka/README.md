@@ -10,7 +10,7 @@ Run the service from the repository root with `python -m src.ingestion.service`.
 
 ## Configure sources
 
-Set `INGESTION_SOURCES_JSON` to a JSON array. Each source has its own polling interval. Example:
+Edit `configs/ingestion_sources.json` (or set `INGESTION_SOURCES_FILE` in `.env` / pass `--config <path>` to `python -m src.ingestion.service`). Set `"enabled": false` on any entry to temporarily disable a source without removing it. See `configs/ingestion_sources.example.json` for a multi-platform template. Example:
 
 ```json
 [
