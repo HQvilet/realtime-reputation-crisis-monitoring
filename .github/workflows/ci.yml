@@ -24,4 +24,4 @@ jobs:
       - name: Check Grafana dashboard JSON
         run: python scripts/build_grafana_dashboard.py --check
       - name: Run unit tests
-        run: pytest tests/unit -q
+        run: python -m pytest tests/unit -q
