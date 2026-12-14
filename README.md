@@ -1,35 +1,35 @@
 # Real-Time Reputation & Crisis Monitoring
 
-This project contains a working ingestion prototype and entity-linking modules for a real-time reputation and crisis monitoring platform. Model training and automatic labeling notebooks are for preparing training data; they are not production streaming jobs.
+Dự án xây dựng nền tảng giám sát danh tiếng và phát hiện khủng hoảng truyền thông theo thời gian thực, bao gồm luồng thu thập dữ liệu (ingestion), liên kết thực thể đa ngữ (entity linking), phân tích NLP đa nhiệm và cảnh báo. Các notebook huấn luyện mô hình và gắn nhãn tự động trong `notebooks/` chỉ phục vụ chuẩn bị dữ liệu huấn luyện, không phải job streaming vận hành.
 
-## Objectives
-- Collect public posts related to brands and entities
-- Clean, normalize, and analyze Vietnamese text
-- Detect brand mentions and extract sentiment, topic, emotion, and harmfulness signals
-- Compute a Crisis Risk Score for each article and for the brand aggregate level
-- Detect anomalies over time windows and trigger alerts
+## Mục tiêu
+- Thu thập các bài viết công khai liên quan đến thương hiệu và thực thể mục tiêu
+- Làm sạch, chuẩn hóa và phân tích văn bản tiếng Việt / đa ngữ
+- Nhận diện thương hiệu được nhắc tới và trích xuất các tín hiệu sắc thái (sentiment), cảm xúc (emotion), nhóm khủng hoảng (crisis taxonomy) và spam
+- Tính điểm rủi ro khủng hoảng cấp bài viết (**CRS**) và chỉ số khủng hoảng tổng hợp cấp thương hiệu (**BCI**)
+- Phát hiện bất thường theo cửa sổ trượt thời gian và kích hoạt cảnh báo
 
-## Proposed architecture
-Apify / Reddit / JSONL -> Kafka (`raw_mentions` / `dead_letter`) -> Spark Structured Streaming (Entity Linking + MinHash/LSH Dedup + Phase-B XLM-RoBERTa ONNX + Snapshot Propagation/CRS + BCI Windows + Alerts) -> Postgres/TimescaleDB & Kafka (`alerts`) / Webhook -> Grafana
+## Kiến trúc hệ thống
+Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Structured Streaming (Entity Linking + MinHash/LSH Dedup + Phase-B XLM-RoBERTa ONNX + Snapshot Propagation/CRS + BCI Windows + Alerts) → PostgreSQL/TimescaleDB & Kafka (`alerts`) / Webhook → Grafana
 
-## Project structure
-- `docs/`: architecture, research notes, and operational guidance
-- `src/`: source code for business modules
-- `configs/`: configuration for Kafka, Spark, Postgres, and Grafana
-- `data/`: raw data, processed data, and sample files
-- `notebooks/`: exploratory analysis and model prototyping
-- `scripts/`: bootstrap, deployment, and training scripts
-- `tests/`: unit and integration tests
+## Cấu trúc dự án
+- `docs/`: tài liệu kiến trúc, ghi chú nghiên cứu và hướng dẫn vận hành
+- `src/`: mã nguồn các module nghiệp vụ (`ingestion`, `processing`, `models`, `scoring`, `streaming`, `storage`, `alerts`, `config`)
+- `configs/`: cấu hình cho Kafka, Spark, PostgreSQL, Grafana và nguồn thu thập (`ingestion_sources.json`)
+- `data/`: dữ liệu thô, dữ liệu đã xử lý và các file mẫu
+- `notebooks/`: phân tích khám phá, thu thập dữ liệu mẫu và huấn luyện mô hình
+- `scripts/`: script khởi tạo CSDL, sinh dashboard Grafana và triển khai
+- `tests/`: unit test và integration test
 
-## Quick start
-1. Set up a Python environment
-2. Create `.env` from `.env.example`
-3. Run `docker compose up --build -d` to start Kafka, Postgres, and the Spark analysis stream
-4. Configure crawl sources in `configs/ingestion_sources.json` (or point `INGESTION_SOURCES_FILE` to a custom JSON file; see `configs/ingestion_sources.example.json`) and set `APIFY_API_TOKEN` / `APIFY_API_TOKENS` in `.env` if using Apify sources
-5. Run `python -m src.ingestion.service` to poll configured crawler adapters and publish to Kafka; follow Spark with `docker compose logs -f spark`
-6. Open Grafana at http://localhost:3000 (default `admin` / `admin`) — the TimescaleDB datasource and the `Reputation & Crisis Monitoring` dashboard are provisioned automatically
+## Hướng dẫn chạy nhanh
+1. Khởi tạo môi trường Python và cài đặt thư viện (`pip install -r requirements.txt`)
+2. Tạo file `.env` từ `.env.example`
+3. Chạy `docker compose up --build -d` để khởi động Kafka, PostgreSQL/TimescaleDB, Grafana và luồng xử lý Spark
+4. Cấu hình các nguồn thu thập trong `configs/ingestion_sources.json` (hoặc trỏ `INGESTION_SOURCES_FILE` tới file JSON khác; xem mẫu tại `configs/ingestion_sources.example.json`) và điền `APIFY_API_TOKEN` / `APIFY_API_TOKENS` trong `.env` nếu sử dụng nguồn Apify
+5. Chạy `python -m src.ingestion.service` để thu thập dữ liệu từ các adapter đã cấu hình và đẩy lên Kafka; theo dõi log Spark bằng `docker compose logs -f spark`
+6. Mở Grafana tại http://localhost:3000 (mặc định `admin` / `admin`) — datasource TimescaleDB và dashboard `Reputation & Crisis Monitoring` được tự động nạp sẵn
 
-To run the analysis pipeline without Kafka/Spark/Postgres (entity linking + ONNX classifier + CRS):
+Để chạy pipeline phân tích độc lập không cần Kafka/Spark/PostgreSQL (entity linking + bộ phân loại ONNX + tính CRS):
 
 ```powershell
 python -m src.processing.post_analysis `
@@ -38,59 +38,46 @@ python -m src.processing.post_analysis `
   --limit 20
 ```
 
-Add `--no-linking --brand-id vinfast` to skip NER and score every article against a fixed brand. `--no-calibration` disables the Isotonic calibrators.
+Thêm `--no-linking --brand-id vinfast` để bỏ qua bước NER và chấm điểm mọi bài viết theo một thương hiệu cố định. Dùng `--no-calibration` nếu muốn tắt bộ hiệu chỉnh xác suất Isotonic.
 
-## Kafka consumer & first run
+## Kafka consumer & lần chạy đầu tiên
 
-`docker compose up` starts a one-shot `kafka-init` service that creates
-`raw_mentions`, `dead_letter`, and `alerts` before Spark starts. Without it Spark
-crashes with `UnknownTopicOrPartitionException` and restarts in a loop.
+Lệnh `docker compose up` sẽ chạy trước service one-shot `kafka-init` để tạo sẵn các topic `raw_mentions`, `dead_letter` và `alerts` trước khi Spark khởi động. Nếu thiếu bước này, Spark sẽ báo lỗi `UnknownTopicOrPartitionException` và khởi động lại liên tục.
 
-Kafka UI (http://localhost:8080) lists a consumer group only after the Spark
-stream has finished its first micro-batch. On a cold start that batch waits for
-the Tier-4 NER model (`Davlan/xlm-roberta-base-ner-hrl`, ~1.1 GB) to download, so
-the **Consumers** tab stays empty for several minutes. The model is cached in the
-`hf_cache` Docker volume, so the download happens only once.
+Kafka UI (http://localhost:8080) chỉ hiển thị consumer group sau khi Spark hoàn tất micro-batch đầu tiên. Ở lần chạy lạnh đầu tiên, micro-batch này cần chờ tải mô hình NER tầng 4 (`Davlan/xlm-roberta-base-ner-hrl`, khoảng ~1.1 GB), nên tab **Consumers** có thể trống trong vài phút. Mô hình được lưu cache trong Docker volume `hf_cache` nên chỉ cần tải một lần duy nhất.
 
 ```powershell
-# consumer group, partitions and lag (name comes from KAFKA_CONSUMER_GROUP)
+# Kiểm tra consumer group, partition và độ trễ lag (tên lấy từ KAFKA_CONSUMER_GROUP)
 docker compose exec kafka kafka-consumer-groups --bootstrap-server localhost:29092 `
   --describe --group reputation-spark-consumer
 
-# watch the first micro-batch
+# Theo dõi micro-batch đầu tiên của Spark
 docker compose logs -f spark
 ```
 
-Set `NER_ENABLED=false` to skip the download and use the regex NER fallback for
-a fast smoke test:
+Đặt `NER_ENABLED=false` để bỏ qua việc tải mô hình NER và dùng regex fallback khi muốn kiểm thử nhanh:
 
 ```powershell
 $env:NER_ENABLED="false"; docker compose up -d spark
 ```
 
-`SPARK_KAFKA_STARTING_OFFSETS` defaults to `latest`, so messages produced before
-Spark starts are not processed. Use `earliest` (and clear the `spark_checkpoints`
-volume once) to replay older test data.
+`SPARK_KAFKA_STARTING_OFFSETS` mặc định là `latest`, nên các message được đẩy lên trước khi Spark khởi động sẽ không được đọc lại. Đổi sang `earliest` (và xóa volume `spark_checkpoints` một lần) nếu muốn chạy lại dữ liệu thử nghiệm cũ.
 
-Environment variables and `.env` loading are centralized in `src/config/settings.py`; application modules should consume the shared `settings` object instead of reading process environment directly.
+Toàn bộ biến môi trường và việc nạp file `.env` được tập trung tại `src/config/settings.py`; các module trong ứng dụng sử dụng đối tượng `settings` dùng chung thay vì đọc trực tiếp từ môi trường tiến trình.
 
-Key analysis and alerting settings: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`.
+Các cấu hình phân tích và cảnh báo chính: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`, `INGESTION_SOURCES_FILE`.
 
-## Grafana dashboard
+## Dashboard Grafana
 
-Grafana has no Python runtime, so the dashboard is generated from Python and
-loaded through file provisioning. The source of truth is
-`scripts/build_grafana_dashboard.py`; edit it, then regenerate the JSON:
+Grafana không có runtime Python, vì vậy định nghĩa dashboard được viết bằng Python và xuất ra JSON để Grafana tự động nạp qua cơ chế file provisioning. File nguồn chuẩn là `scripts/build_grafana_dashboard.py`; sau khi chỉnh sửa, chạy lệnh sau để cập nhật lại JSON:
 
 ```powershell
-python scripts/build_grafana_dashboard.py            # writes configs/grafana/dashboards/reputation-overview.json
-python scripts/build_grafana_dashboard.py --check    # CI guard for stale JSON
+python scripts/build_grafana_dashboard.py            # ghi ra configs/grafana/dashboards/reputation-overview.json
+python scripts/build_grafana_dashboard.py --check    # kiểm tra JSON có bị cũ so với script hay không (dùng cho CI)
 ```
 
-See `configs/grafana/README.md` for the panel list, datasource wiring and
-troubleshooting.
+Xem chi tiết danh sách panel, cấu hình datasource và xử lý sự cố tại `configs/grafana/README.md`.
 
-## Notes
-The ingestion service supports scheduled Apify Actor runs (with multi-token rotation via `APIFY_API_TOKENS`), public Reddit JSON + Arctic Shift fallback (`type: "reddit"`), dynamic query generation from PostgreSQL `brand_registry` (`use_brand_registry: true`), and JSONL crawler exports. It normalizes records, routes invalid items to Kafka `dead_letter`, and persists pending Kafka messages in a local SQLite spool during broker outages.
-
-The Spark streaming job consumes `raw_mentions`, deduplicates by `post_id` within each micro-batch, runs 4-tier entity linking, MinHash/LSH near-duplicate detection (`is_duplicate`, `cluster_id`), engagement snapshot propagation (`velocity`, `acceleration` against `engagement_snapshots`), and Phase-B ONNX classification (`models/phase_b_domain/crisis_model_int8.onnx` for sentiment, emotion, 12-label crisis taxonomy, and spam). It computes per-post CRS, upserts into `raw_posts`, `post_entities`, `engagement_snapshots`, and `posts_scored`, aggregates sliding-window BCI (`5m`, `15m`, `60m`, `24h`) into `brand_metrics`, and evaluates anti-flapping alerts into `alerts`, optional `ALERT_WEBHOOK_URL`, and the Kafka `alerts` topic.
+## Ghi chú vận hành
+- **Ingestion service** hỗ trợ chạy định kỳ Apify Actor (có xoay vòng nhiều token qua `APIFY_API_TOKENS`), thu thập Reddit công khai qua `.json` có fallback tự động sang Arctic Shift (`type: "reddit"`), tự sinh truy vấn động từ bảng PostgreSQL `brand_registry` (`use_brand_registry: true`) và đọc file JSONL từ crawler bên ngoài. Bản ghi lỗi được đẩy sang Kafka topic `dead_letter`, còn khi Kafka broker gián đoạn, message sẽ được lưu tạm an toàn vào SQLite spool cục bộ và tự gửi lại khi kết nối phục hồi.
+- **Spark streaming job** đọc từ `raw_mentions`, khử trùng lặp theo `post_id` trong mỗi micro-batch, chạy liên kết thực thể 4 tầng, phát hiện trùng lặp nội dung MinHash/LSH (`is_duplicate`, `cluster_id`), tính tốc độ/gia tốc tương tác từ `engagement_snapshots` (kèm ước lượng vận tốc ban đầu $v_0$ và tái phân bổ trọng số khi mới có 1 snapshot), và phân loại đa nhiệm bằng mô hình Phase-B ONNX (`models/phase_b_domain/crisis_model_int8.onnx`: sentiment, emotion, 12 nhóm crisis taxonomy, spam). Sau đó job tính điểm CRS cho từng bài, ghi vào `raw_posts`, `post_entities`, `engagement_snapshots`, `posts_scored`, tổng hợp chỉ số BCI theo các cửa sổ trượt (`5m`, `15m`, `60m`, `24h`) vào `brand_metrics`, và đánh giá cảnh báo chống nhiễu (anti-flapping) vào bảng `alerts`, webhook (`ALERT_WEBHOOK_URL`) và Kafka topic `alerts`.
