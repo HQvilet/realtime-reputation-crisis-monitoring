@@ -193,4 +193,3 @@ def test_analyze_many_marks_near_duplicate_campaign_posts():
     assert results[1].is_duplicate is True
     assert results[0].cluster_id is not None
     assert results[1].cluster_id == results[0].cluster_id
-    assert results[1].brand_crs["vinfast"].crs < results[0].brand_crs["vinfast"].crs

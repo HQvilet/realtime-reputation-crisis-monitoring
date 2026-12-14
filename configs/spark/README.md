@@ -4,7 +4,7 @@ The Compose `spark` service runs `src.streaming.spark_job` in local Spark mode:
 
 1. Consume canonical JSON messages from Kafka topic `raw_mentions`.
 2. Validate each message, route malformed values to `dead_letter`, and deduplicate by `post_id` within each micro-batch.
-3. Load partition context from PostgreSQL (`engagement_snapshots` history + 14-day baseline, and recent `raw_posts` for cross-batch MinHash/LSH lookback), then run 4-tier entity linking, MinHash/LSH near-duplicate clustering, Phase-B ONNX classification, and per-post CRS scoring (with `configs/scoring_overrides.json` industry multipliers and spam/duplicate discounting).
+3. Load partition context from PostgreSQL (`engagement_snapshots` history + 14-day baseline, and recent `raw_posts` for cross-batch MinHash/LSH lookback), then run 4-tier entity linking, MinHash/LSH near-duplicate clustering, Phase-B ONNX classification, and per-post CRS scoring.
 4. Batch-upsert into `raw_posts`, `post_entities`, `engagement_snapshots`, and `posts_scored`.
 5. Aggregate sliding-window BCI metrics (`5m`, `15m`, `60m`, `24h`) into `brand_metrics` and evaluate anti-flapping alerts into `alerts`, `ALERT_WEBHOOK_URL` (if set), and the Kafka `alerts` topic.
 

@@ -6,12 +6,13 @@ Implements the per-post scoring model documented in
     C = 0.50*neg + 0.20*max(anger, disgust) + 0.30*severity_topic
     S = 0.70*author_reach + 0.30*verified
     P = 0.50*velocity + 0.25*acceleration + 0.25*engagement
-    b = max(spam_prob, is_duplicate)
-    CRS = min(100, 100 * (0.40*C + 0.25*S + 0.35*P) * M * (1 - 0.7*b))
+    CRS = min(100, 100 * (0.40*C + 0.25*S + 0.35*P))
 
 plus the content gate (``neg_prob < 0.30`` caps CRS at 20) and the hard floor
-(severe, high-confidence crisis from a trusted non-spam/non-duplicate source
-``b < 0.5`` is forced to >= 70).
+(severe, high-confidence crisis from a trusted source is forced to >= 70).
+
+``spam_prob``, ``is_duplicate``, and ``cluster_id`` are still produced and
+persisted as signals/clustering metadata, without multiplying into CRS.
 
 Everything here is pure Python so it can be unit-tested without Spark, ONNX or
 a database.
@@ -19,14 +20,9 @@ a database.
 
 from __future__ import annotations
 
-import json
-import logging
 import math
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
-
-logger = logging.getLogger(__name__)
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 
 # Taxonomy weights from docs/system_components.md
 SEVERITY_WEIGHTS: Dict[str, float] = {
@@ -60,38 +56,10 @@ HARD_FLOOR_SEVERITY = 0.9
 HARD_FLOOR_NEG_PROB = 0.75
 HARD_FLOOR_REACH = 0.8
 HARD_FLOOR_CRS = 70.0
-SPAM_DUPLICATE_HARD_FLOOR_MAX = 0.50
-SPAM_DUPLICATE_DISCOUNT_WEIGHT = 0.70
 SINGLE_SNAPSHOT_ENGAGEMENT_FALLBACK_WEIGHT = 0.75
 
 # Default author reach for anonymous posts (docs/data_architecture.md 4.2).
 ANONYMOUS_AUTHOR_REACH = 0.2
-
-
-def load_industry_multipliers(
-    path: Optional[str | Path] = None,
-) -> Tuple[float, Dict[str, float]]:
-    """Load default and per-brand ``industry_multiplier`` overrides from JSON."""
-    if not path:
-        return 1.0, {}
-    override_path = Path(path)
-    if not override_path.is_file():
-        return 1.0, {}
-    try:
-        data = json.loads(override_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        logger.warning("Failed to load scoring overrides from %s (%s)", override_path, exc)
-        return 1.0, {}
-    if not isinstance(data, Mapping):
-        return 1.0, {}
-    default_mult = max(0.0, float(data.get("default_industry_multiplier", 1.0)))
-    raw_map = data.get("industry_multipliers") or {}
-    multipliers = {
-        str(k).strip().lower(): max(0.0, float(v))
-        for k, v in raw_map.items()
-        if str(k).strip()
-    } if isinstance(raw_map, Mapping) else {}
-    return default_mult, multipliers
 
 
 def _clip(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -211,8 +179,6 @@ class CRSResult:
     propagation_risk: float
     content_gated: bool
     hard_floor_applied: bool
-    industry_multiplier: float = 1.0
-    spam_duplicate_penalty: float = 0.0
 
     def as_dict(self) -> Dict[str, float | bool]:
         return {
@@ -222,8 +188,6 @@ class CRSResult:
             "propagation_risk": round(self.propagation_risk, 6),
             "content_gated": self.content_gated,
             "hard_floor_applied": self.hard_floor_applied,
-            "industry_multiplier": round(self.industry_multiplier, 4),
-            "spam_duplicate_penalty": round(self.spam_duplicate_penalty, 6),
         }
 
 
@@ -240,9 +204,6 @@ def compute_crs(
     engagement_norm: float = 0.0,
     has_velocity: bool = True,
     has_acceleration: bool = True,
-    industry_multiplier: float = 1.0,
-    spam_prob: float = 0.0,
-    is_duplicate: bool = False,
 ) -> CRSResult:
     """Compute the Crisis Risk Score for one post / brand pair."""
     neg_prob = _clip(neg_prob)
@@ -253,8 +214,6 @@ def compute_crs(
     velocity_norm = _clip(velocity_norm)
     acceleration_norm = _clip(acceleration_norm)
     engagement_norm = _clip(engagement_norm)
-    multiplier = max(0.0, float(industry_multiplier))
-    b = max(_clip(spam_prob), 1.0 if is_duplicate else 0.0)
 
     content_risk = (
         0.50 * neg_prob
@@ -279,10 +238,7 @@ def compute_crs(
 
     raw = min(
         100.0,
-        100.0
-        * (0.40 * content_risk + 0.25 * source_risk + 0.35 * propagation_risk)
-        * multiplier
-        * (1.0 - SPAM_DUPLICATE_DISCOUNT_WEIGHT * b),
+        100.0 * (0.40 * content_risk + 0.25 * source_risk + 0.35 * propagation_risk),
     )
 
     content_gated = neg_prob < CONTENT_GATE_NEG_PROB
@@ -293,7 +249,6 @@ def compute_crs(
         severity >= HARD_FLOOR_SEVERITY
         and neg_prob >= HARD_FLOOR_NEG_PROB
         and (verified or source_reach >= HARD_FLOOR_REACH)
-        and b < SPAM_DUPLICATE_HARD_FLOOR_MAX
     )
     if hard_floor_applied:
         raw = max(raw, HARD_FLOOR_CRS)
@@ -305,8 +260,6 @@ def compute_crs(
         propagation_risk=propagation_risk,
         content_gated=content_gated,
         hard_floor_applied=hard_floor_applied,
-        industry_multiplier=multiplier,
-        spam_duplicate_penalty=b,
     )
 
 

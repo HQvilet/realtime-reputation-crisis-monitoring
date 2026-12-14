@@ -43,7 +43,6 @@ from src.scoring.crs import (
     author_reach,
     compute_crs,
     crisis_payload,
-    load_industry_multipliers,
     resolve_thresholds,
     severity_topic as compute_severity_topic,
 )
@@ -124,8 +123,6 @@ class PostAnalyzer:
         default_brand_id: Optional[str] = None,
         use_dedup: Optional[bool] = None,
         duplicate_threshold: Optional[float] = None,
-        default_industry_multiplier: Optional[float] = None,
-        industry_multipliers: Optional[Mapping[str, float]] = None,
     ) -> None:
         self._linker = linker
         self._classifier = classifier
@@ -141,19 +138,6 @@ class PostAnalyzer:
             settings.duplicate_similarity_threshold
             if duplicate_threshold is None
             else float(duplicate_threshold)
-        )
-        loaded_default, loaded_map = load_industry_multipliers(
-            settings.scoring_overrides_path
-        )
-        self.default_industry_multiplier = (
-            loaded_default
-            if default_industry_multiplier is None
-            else max(0.0, float(default_industry_multiplier))
-        )
-        self.industry_multipliers = (
-            {str(k).strip().lower(): max(0.0, float(v)) for k, v in industry_multipliers.items()}
-            if industry_multipliers is not None
-            else loaded_map
         )
 
     @property
@@ -230,9 +214,6 @@ class PostAnalyzer:
         brand_crs: Dict[str, CRSResult] = {}
         for brand_id in brand_ids:
             bid = str(brand_id)
-            multiplier = self.industry_multipliers.get(
-                bid.lower(), self.default_industry_multiplier
-            )
             brand_crs[bid] = compute_crs(
                 neg_prob=classification.neg_prob,
                 anger_prob=classification.emotion_probs.get("anger", 0.0),
@@ -245,9 +226,6 @@ class PostAnalyzer:
                 engagement_norm=propagation.engagement_norm,
                 has_velocity=propagation.has_velocity,
                 has_acceleration=propagation.has_acceleration,
-                industry_multiplier=multiplier,
-                spam_prob=classification.spam_prob,
-                is_duplicate=is_duplicate,
             )
 
         snapshot = {

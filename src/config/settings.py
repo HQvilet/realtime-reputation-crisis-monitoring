@@ -71,7 +71,6 @@ class Settings:
     duplicate_detection_enabled: bool
     duplicate_similarity_threshold: float
     duplicate_lookback_hours: int
-    scoring_overrides_path: str
     alert_min_level: int
     alert_cooldown_minutes: int
     alert_webhook_url: str | None
@@ -150,9 +149,6 @@ class Settings:
             duplicate_lookback_hours=int(
                 os.getenv("DUPLICATE_LOOKBACK_HOURS", "24")
             ),
-            scoring_overrides_path=os.getenv(
-                "SCORING_OVERRIDES_PATH", "configs/scoring_overrides.json"
-            ).strip(),
             alert_min_level=int(os.getenv("ALERT_MIN_LEVEL", "1")),
             alert_cooldown_minutes=int(os.getenv("ALERT_COOLDOWN_MINUTES", "60")),
             alert_webhook_url=os.getenv("ALERT_WEBHOOK_URL") or None,

@@ -58,7 +58,7 @@ flowchart TD
         end
 
         subgraph SCORING["Tính Toán Chỉ Số Khủng Hoảng"]
-            S1["Crisis Risk Score (CRS)<br/>(0.40 C + 0.25 S + 0.35 P) * M * (1 - 0.7 b)"]
+            S1["Crisis Risk Score (CRS)<br/>100 * (0.40 C + 0.25 S + 0.35 P)"]
             S2["Sliding Windows Aggregation<br/>(5m, 15m, 60m, 24h)"]
             S3["Anomaly Burst Detection<br/>(Z-Score, EWMA, CUSUM, MinHash LSH)"]
             S4["Brand Crisis Index (BCI)<br/>(0.30 A_vol + 0.25 A_neg + 0.30 A_crit + 0.15 A_diff)"]
@@ -211,4 +211,4 @@ Hệ thống được đóng gói sẵn sàng cho việc triển khai linh hoạ
 - **Kafka Broker (KRaft Mode):** Cấu hình chuẩn trong `docker-compose.yml` (`confluentinc/cp-kafka:7.5.0` ở chế độ KRaft không dùng ZooKeeper), kèm service `kafka-init` khởi tạo sẵn `raw_mentions`, `dead_letter`, `alerts` và `kafka-ui`.
 - **TimescaleDB (PostgreSQL 15):** Khởi tạo schema tự động qua các kịch bản SQL trong `configs/postgres/` (`01_init_schema.sql` .. `04_text_analysis.sql`).
 - **Grafana Server:** Đi kèm sẵn datasource kết nối PostgreSQL, tự động nạp bảng điều khiển qua provisioning (`configs/grafana/dashboards/reputation-overview.json`).
-- **PySpark Streaming Job:** Chạy container `spark` (`Dockerfile.spark`) hoặc tiến trình Python đọc cấu hình từ `.env` và `configs/scoring_overrides.json`.
+- **PySpark Streaming Job:** Chạy container `spark` (`Dockerfile.spark`) hoặc tiến trình Python đọc cấu hình từ `.env`.

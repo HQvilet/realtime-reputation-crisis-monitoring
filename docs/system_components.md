@@ -193,8 +193,8 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
 - **Nhiệm vụ:**
   - Nhận luồng thông điệp từ Kafka `raw_mentions`.
   - Phân tán dữ liệu tới các Executor bằng hàm `mapInPandas` để nạp mô hình ONNX Runtime int8 một lần duy nhất vào bộ nhớ tiến trình (Worker process memory), tránh overhead nạp lại mô hình.
-  - Tính toán điểm $CRS$ cho từng bài viết đơn lẻ (kèm `industry_multiplier` từ `configs/scoring_overrides.json`, `velocity`/`acceleration` từ `engagement_snapshots`, và giảm trừ spam/duplicate) rồi kiểm tra các quy tắc Cổng (Gating) và Sàn (Hard Floor).
-  - Khử trùng lặp nội dung chiến dịch (Bot Campaign) bằng thuật toán băm MinHash LSH (`src/processing/duplicate_detector.py`): nếu phát hiện nhiều bài giống nhau trên $70\%$ (trong cùng micro-batch hoặc đối chiếu `raw_posts` gần đây) thì gắn cờ `is_duplicate = True`, gán `cluster_id` chung, giảm điểm $CRS$ riêng lẻ và chặn Hard Floor.
+  - Tính toán điểm $CRS$ cho từng bài viết đơn lẻ ($100 \cdot (0.40\,C + 0.25\,S + 0.35\,P)$, kèm `velocity`/`acceleration` từ `engagement_snapshots`) rồi kiểm tra các quy tắc Cổng (Gating) và Sàn (Hard Floor).
+  - Khử trùng lặp nội dung chiến dịch (Bot Campaign) bằng thuật toán băm MinHash LSH (`src/processing/duplicate_detector.py`): nếu phát hiện nhiều bài giống nhau trên $70\%$ (trong cùng micro-batch hoặc đối chiếu `raw_posts` gần đây) thì gắn cờ `is_duplicate = True` và gán `cluster_id` chung để gom cụm và lọc trên dashboard.
   - Tổng hợp cửa sổ trượt (`5m`, `15m`, `60m`, `24h`) theo `brand_metrics`, đối chiếu baseline 14 ngày để tính $BCI$ và `is_anomaly`, đồng thời đánh giá máy trạng thái cảnh báo (`src/alerts/dispatcher.py`) với anti-flapping cooldown.
 
 ---

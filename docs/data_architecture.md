@@ -286,7 +286,7 @@ Hệ thống phân định rõ hai tầng đánh giá: **Cấp bài viết đơn
 
 Điểm $CRS \in [0, 100]$ phản ánh mức độ nguy hiểm của một bài viết cụ thể. Mô hình cung cấp các xác suất sentiment, emotion, crisis type và spam; `severity_topic` là trọng số lớn nhất của các nhãn `crisis_type` có xác suất sigmoid vượt ngưỡng kích hoạt. Bốn nhãn nhạy cảm (`product_safety`, `fraud`, `data_breach`, `legal`) có ngưỡng thấp hơn các nhãn còn lại để ưu tiên recall. Đây không phải đầu phân loại severity:
 
-$$CRS = \min\Big(100,\; 100 \cdot (0.40\,C + 0.25\,S + 0.35\,P) \cdot M \cdot (1 - 0.7\,b)\Big)$$
+$$CRS = \min\Big(100,\; 100 \cdot (0.40\,C + 0.25\,S + 0.35\,P)\Big)$$
 
 Trong đó:
 1. **Rủi ro nội dung ($C$):**
@@ -295,19 +295,14 @@ Trong đó:
    $$S = 0.70 \cdot \text{author\_reach} + 0.30 \cdot \text{verified}$$
 3. **Sức lan truyền ($P$):**
    $$P = 0.50 \cdot \text{velocity\_norm} + 0.25 \cdot \text{acceleration\_norm} + 0.25 \cdot \text{engagement\_norm}$$
-4. **Hệ số ngành / Ngữ cảnh ($M \in [0.9, 1.3]$):**
-   - Ngành nhạy cảm cao (thực phẩm, y tế, tài chính, ngân hàng, hàng không, ô tô điện): $M = 1.2 - 1.3$.
-   - Ngành thông thường: $M = 1.0$.
-   - Giai đoạn đang có chiến dịch khuyến mãi lớn dự kiến có nhiều ý kiến trái chiều: $M = 0.9$.
-5. **Giảm trừ bài rác & trùng lặp ($b$):**
-   $$b = \max(\text{spam\_prob},\, \text{is\_duplicate})$$
-   Trong đó `is_duplicate` được xác định thông qua thuật toán băm MinHash / LSH khi bài viết trùng lặp nội dung với chiến dịch spam bot.
+
+*(Ghi chú: `spam_prob`, `is_duplicate`, và `cluster_id` vẫn được tính và lưu trong `posts_scored` để lọc/gom cụm trên dashboard và điều tra, không nhân trực tiếp vào công thức $CRS$.)*
 
 #### Các Quy Tắc Cổng (Gating Rules) & Sàn Tín Hiệu (Hard Floor):
-- **Cổng nội dung:** Nếu $\text{neg\_prob} < 0.30$, lập tức chặn trần $CRS \le 20$. Bài viết tích cực hoặc trung tính dù có triệu lượt tương tác cũng tuyệt đối không bị coi là khủng hoảng.
-- **Sàn cho nguồn uy tín gặp sự cố nghiêm trọng:** Nếu $\text{severity\_topic} \ge 0.9$, $\text{neg\_prob} \ge 0.75$, $(\text{verified} = 1 \lor \text{author\_reach} \ge 0.8)$ và bài viết **không bị đánh dấu spam/trùng lặp** ($b < 0.5$), hệ thống **ép sàn $CRS \ge 70$** (Mức Nghiêm trọng) để kích hoạt xử lý ngay lập tức mà không cần chờ bài viết tăng tương tác. Chiến dịch spam/duplicate không được hưởng sàn này vì giảm trừ $b$ vẫn phải thắng.
+- **Cổng nội dung:** Nếu $\text{neg\_prob} < 0.30$, lập tức chặn trần $CRS \le 20$. Bài viết tích cực, quảng cáo hoặc trung tính dù có triệu lượt tương tác cũng tuyệt đối không bị coi là khủng hoảng.
+- **Sàn cho nguồn uy tín gặp sự cố nghiêm trọng:** Nếu $\text{severity\_topic} \ge 0.9$, $\text{neg\_prob} \ge 0.75$, và $(\text{verified} = 1 \lor \text{author\_reach} \ge 0.8)$, hệ thống **ép sàn $CRS \ge 70$** (Mức Nghiêm trọng) để kích hoạt xử lý ngay lập tức mà không cần chờ bài viết tăng tương tác.
 
-> Ghi chú triển khai: trong luồng Spark hiện tại (`src/scoring/propagation.py`, `src/processing/duplicate_detector.py`, `src/scoring/crs.py`), hệ thống lưu `engagement_snapshots` để tính `velocity` và `acceleration` giữa các lần thu thập. Khi bài viết mới chỉ có **1 snapshot** (`prior is None`), hệ thống ước lượng vận tốc ban đầu $v_0 = E / \max(\text{scraped\_at} - \text{created\_at},\; 15\text{ phút})$ (nếu `created_at < scraped_at`) và tái phân bổ trọng số $P = \frac{2}{3}\text{velocity\_norm} + \frac{1}{3}\text{engagement\_norm}$ (hoặc fallback $P = 0.75 \cdot \text{engagement\_norm}$ nếu không có `created_at` tin cậy). Các thành phần $P$ được chuẩn hoá theo phân vị 14 ngày khi có đủ từ 20 mẫu lịch sử trở lên và dùng log10 proxy ở giai đoạn cold-start; phát hiện trùng lặp nội dung qua MinHash/LSH (`is_duplicate`, `cluster_id`) với ngưỡng tương đồng mặc định `0.70`; và đọc `industry_multiplier` từ `configs/scoring_overrides.json` (mặc định `1.0`).
+> Ghi chú triển khai: trong luồng Spark hiện tại (`src/scoring/propagation.py`, `src/processing/duplicate_detector.py`, `src/scoring/crs.py`), hệ thống lưu `engagement_snapshots` để tính `velocity` và `acceleration` giữa các lần thu thập. Khi bài viết mới chỉ có **1 snapshot** (`prior is None`), hệ thống ước lượng vận tốc ban đầu $v_0 = E / \max(\text{scraped\_at} - \text{created\_at},\; 15\text{ phút})$ (nếu `created_at < scraped_at`) và tái phân bổ trọng số $P = \frac{2}{3}\text{velocity\_norm} + \frac{1}{3}\text{engagement\_norm}$ (hoặc fallback $P = 0.75 \cdot \text{engagement\_norm}$ nếu không có `created_at` tin cậy). Các thành phần $P$ được chuẩn hoá theo phân vị 14 ngày khi có đủ từ 20 mẫu lịch sử trở lên và dùng log10 proxy ở giai đoạn cold-start; phát hiện trùng lặp nội dung qua MinHash/LSH (`is_duplicate`, `cluster_id`) với ngưỡng tương đồng mặc định `0.70`.
 
 ---
 
