@@ -22,12 +22,14 @@ from src.dashboard.queries import (
     compute_since,
     fetch_active_brands,
     fetch_alerts,
+    fetch_aspect_distribution,
     fetch_bci_timeseries,
     fetch_brand_crs_summary,
     fetch_crisis_distribution,
     fetch_high_risk_posts,
     fetch_kpis,
     fetch_sentiment_distribution,
+    fetch_topic_distribution,
     fetch_volume_and_neg_timeseries,
     open_connection,
     update_alert_feedback,
@@ -276,6 +278,55 @@ def _render_dashboard() -> None:
                 st.plotly_chart(fig_sent, width="stretch")
             else:
                 st.info("Chưa có dữ liệu sắc thái.")
+
+        # ------------------------------------------------------------------
+        # Row 3b: Aspect Sentiment (ABSA) & Top Topics
+        # ------------------------------------------------------------------
+        r3b_c1, r3b_c2 = st.columns([1.1, 1.0])
+
+        with r3b_c1:
+            st.subheader("🎯 Phân bố khía cạnh theo sắc thái (Aspect)")
+            aspect_rows = fetch_aspect_distribution(conn, brand_id=brand_filter, since=since)
+            if aspect_rows:
+                df_asp = pd.DataFrame(aspect_rows)
+                fig_asp = px.bar(
+                    df_asp,
+                    x="count",
+                    y="aspect",
+                    color="sentiment",
+                    orientation="h",
+                    barmode="stack",
+                    color_discrete_map={
+                        "negative": "#dc2626",
+                        "neutral": "#64748b",
+                        "positive": "#16a34a",
+                    },
+                    labels={"count": "Số lượt nhắc", "aspect": "Khía cạnh", "sentiment": "Sắc thái"},
+                )
+                fig_asp.update_yaxes(categoryorder="total ascending")
+                fig_asp.update_layout(height=320, margin=dict(l=10, r=10, t=20, b=10))
+                st.plotly_chart(fig_asp, width="stretch")
+            else:
+                st.info("Chưa ghi nhận khía cạnh nào trong bộ lọc hiện tại.")
+
+        with r3b_c2:
+            st.subheader("🗂️ Chủ đề nổi bật (Top Topics)")
+            topic_rows = fetch_topic_distribution(conn, brand_id=brand_filter, since=since)
+            if topic_rows:
+                df_top = pd.DataFrame(topic_rows)
+                fig_top = px.bar(
+                    df_top,
+                    x="count",
+                    y="topic",
+                    color="source",
+                    orientation="h",
+                    labels={"count": "Số lượt xuất hiện", "topic": "Chủ đề", "source": "Nguồn"},
+                )
+                fig_top.update_yaxes(categoryorder="total ascending")
+                fig_top.update_layout(height=320, margin=dict(l=10, r=10, t=20, b=10))
+                st.plotly_chart(fig_top, width="stretch")
+            else:
+                st.info("Chưa có dữ liệu chủ đề trong bộ lọc hiện tại.")
 
         # ------------------------------------------------------------------
         # Row 4: High-risk Posts Table

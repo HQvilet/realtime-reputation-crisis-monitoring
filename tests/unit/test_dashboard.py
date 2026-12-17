@@ -11,7 +11,9 @@ from src.dashboard.queries import (
     choose_time_bucket,
     compute_since,
     fetch_alerts,
+    fetch_aspect_distribution,
     fetch_kpis,
+    fetch_topic_distribution,
 )
 
 
@@ -101,3 +103,35 @@ def test_fetch_alerts_maps_rows():
     assert rows[0]["level"] == 3
     assert rows[0]["bci"] == pytest.approx(74.2)
     assert rows[0]["status"] == "open"
+
+
+def test_fetch_aspect_and_topic_distributions():
+    conn_asp = _FakeConn(
+        [
+            [
+                ("product_safety", "negative", 14),
+                ("delivery_operations", "positive", 6),
+                (None, "neutral", 2),
+            ]
+        ]
+    )
+    aspects = fetch_aspect_distribution(conn_asp, brand_id="vinfast")
+    assert aspects == [
+        {"aspect": "product_safety", "sentiment": "negative", "count": 14},
+        {"aspect": "delivery_operations", "sentiment": "positive", "count": 6},
+    ]
+
+    conn_top = _FakeConn(
+        [
+            [
+                ("#vinfast", "hashtag", 20),
+                ("thu hồi xe", "keyphrase", 9),
+                (None, "keyphrase", 1),
+            ]
+        ]
+    )
+    topics = fetch_topic_distribution(conn_top, brand_id="vinfast")
+    assert topics == [
+        {"topic": "#vinfast", "source": "hashtag", "count": 20},
+        {"topic": "thu hồi xe", "source": "keyphrase", "count": 9},
+    ]
