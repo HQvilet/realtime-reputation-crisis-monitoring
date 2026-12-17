@@ -1,0 +1,10 @@
+[
+  {
+    "name": "bkai-enriched-sample",
+    "type": "jsonl",
+    "platform": "news",
+    "path": "data/samples/bkai_enriched_posts.jsonl",
+    "interval_seconds": 0,
+    "enabled": true
+  }
+]
