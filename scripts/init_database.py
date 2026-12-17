@@ -21,25 +21,20 @@ def read_sql_file(file_path: Path) -> str:
 
 def init_database(dry_run: bool = False, seed: bool = True):
     config_dir = Path(__file__).resolve().parent.parent / "configs" / "postgres"
-    schema_file = config_dir / "01_init_schema.sql"
-    seed_file = config_dir / "02_seed_data.sql"
-
-    if not schema_file.exists():
-        print(f"Error: Schema file not found: {schema_file}")
+    sql_files = sorted(config_dir.glob("[0-9][0-9]_*.sql"))
+    if not sql_files:
+        print(f"Error: No SQL migration files found in: {config_dir}")
         sys.exit(1)
 
-    print(f"-> Reading schema file: {schema_file}")
-    schema_sql = read_sql_file(schema_file)
-
-    seed_sql = ""
-    if seed and seed_file.exists():
-        print(f"-> Reading seed file: {seed_file}")
-        seed_sql = read_sql_file(seed_file)
+    selected_files = [
+        f for f in sql_files if seed or not f.name.startswith("02_seed")
+    ]
+    scripts = [(f, read_sql_file(f)) for f in selected_files]
 
     if dry_run:
         print("\n[DRY RUN MODE]")
-        print(f"  Schema SQL length : {len(schema_sql)} characters")
-        print(f"  Seed SQL length   : {len(seed_sql)} characters")
+        for path, content in scripts:
+            print(f"  {path.name:<28}: {len(content)} characters")
         print("  Validation        : OK (All DDL and Seed scripts are well-formed)")
         return
 
@@ -50,14 +45,10 @@ def init_database(dry_run: bool = False, seed: bool = True):
     pool = DatabasePool.get_instance(db_config)
     try:
         with pool.get_cursor(commit=True) as cur:
-            print("-> Applying 01_init_schema.sql...")
-            cur.execute(schema_sql)
-            print("   Schema applied successfully.")
-
-            if seed_sql:
-                print("-> Applying 02_seed_data.sql...")
-                cur.execute(seed_sql)
-                print("   Seed data applied successfully.")
+            for path, content in scripts:
+                print(f"-> Applying {path.name}...")
+                cur.execute(content)
+                print(f"   {path.name} applied successfully.")
 
             # Verification
             cur.execute("""

@@ -18,11 +18,13 @@ import streamlit as st
 from src.dashboard.queries import (
     BCI_LEVEL_META,
     TIME_RANGE_HOURS,
+    approve_brand_candidate,
     choose_time_bucket,
     compute_since,
     fetch_active_brands,
     fetch_alerts,
     fetch_bci_timeseries,
+    fetch_brand_candidates,
     fetch_brand_crs_summary,
     fetch_crisis_distribution,
     fetch_high_risk_posts,
@@ -30,6 +32,7 @@ from src.dashboard.queries import (
     fetch_sentiment_distribution,
     fetch_volume_and_neg_timeseries,
     open_connection,
+    reject_brand_candidate,
     update_alert_feedback,
 )
 
@@ -360,6 +363,91 @@ def _render_dashboard() -> None:
                         st.rerun()
         else:
             st.info("Chưa có cảnh báo nào khớp bộ lọc.")
+
+        # ------------------------------------------------------------------
+        # Row 6: Auto-Discovered Brand Candidates (NER + LLM)
+        # ------------------------------------------------------------------
+        st.subheader("🔍 Thương hiệu mới phát hiện (NER + LLM)")
+        cand_status_filter = st.radio(
+            "Lọc trạng thái ứng viên thương hiệu",
+            options=["ALL", "discovered", "enriched", "auto_registered", "approved", "rejected"],
+            horizontal=True,
+        )
+        candidates = fetch_brand_candidates(
+            conn,
+            status=None if cand_status_filter == "ALL" else cand_status_filter,
+            limit=50,
+        )
+        if candidates:
+            df_cand = pd.DataFrame(
+                [
+                    {
+                        "normalized_name": c["normalized_name"],
+                        "display_name": c["display_name"],
+                        "mention_count": c["mention_count"],
+                        "distinct_posts": c["distinct_posts"],
+                        "status": c["status"],
+                        "confidence": c["confidence"],
+                        "registered_brand_id": c["registered_brand_id"],
+                        "llm_model": c["llm_model"],
+                        "rejection_reason": c["rejection_reason"],
+                        "last_seen_at": c["last_seen_at"],
+                    }
+                    for c in candidates
+                ]
+            )
+            st.dataframe(df_cand, width="stretch", hide_index=True)
+
+            with st.expander("Duyệt / Từ chối ứng viên thương hiệu"):
+                cand_names = [c["normalized_name"] for c in candidates]
+                chosen_cand = st.selectbox("Chọn ứng viên", options=cand_names)
+                selected_row = next(
+                    (c for c in candidates if c["normalized_name"] == chosen_cand), None
+                )
+                if selected_row:
+                    if selected_row.get("sample_contexts"):
+                        st.caption("Ngữ cảnh mẫu từ NER:")
+                        for ctx in selected_row["sample_contexts"][:3]:
+                            st.markdown(f"- _{ctx}_")
+                    if selected_row.get("enriched_payload"):
+                        st.caption("Hồ sơ thương hiệu do LLM đề xuất:")
+                        st.json(selected_row["enriched_payload"])
+
+                with st.form("brand_candidate_review_form"):
+                    review_action = st.radio(
+                        "Hành động",
+                        options=["Duyệt & đăng ký vào brand_registry", "Từ chối"],
+                        horizontal=True,
+                    )
+                    reject_reason = st.text_input(
+                        "Lý do từ chối (nếu chọn Từ chối)",
+                        value="Không phải thương hiệu cần giám sát",
+                    )
+                    review_submit = st.form_submit_button("Xác nhận")
+                    if review_submit and chosen_cand:
+                        try:
+                            if review_action.startswith("Duyệt"):
+                                new_bid = approve_brand_candidate(
+                                    conn, normalized_name=chosen_cand
+                                )
+                                st.success(
+                                    f"Đã duyệt `{chosen_cand}` và đăng ký `brand_id={new_bid}` vào `brand_registry`."
+                                )
+                            else:
+                                reject_brand_candidate(
+                                    conn,
+                                    normalized_name=chosen_cand,
+                                    reason=reject_reason,
+                                )
+                                st.info(f"Đã từ chối ứng viên `{chosen_cand}`.")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Không thể xử lý ứng viên: {exc}")
+        else:
+            st.info(
+                "Chưa có ứng viên thương hiệu mới nào trong `brand_candidates` "
+                "(hoặc chưa chạy `python -m src.enrichment.service --once`)."
+            )
 
         if auto_refresh_sec > 0:
             time.sleep(auto_refresh_sec)

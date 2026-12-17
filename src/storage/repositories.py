@@ -27,6 +27,19 @@ class BrandRegistryRepository:
             return [dict(row) for row in cur.fetchall()]
 
     @staticmethod
+    def get_catalog_version() -> Tuple[int, Optional[datetime]]:
+        """Lightweight catalog version check for TTL hot-reload in Spark workers."""
+        with get_db_cursor(commit=False) as cur:
+            cur.execute(
+                "SELECT COUNT(*)::int AS cnt, MAX(updated_at) AS max_updated "
+                "FROM brand_registry WHERE is_active = TRUE;"
+            )
+            row = cur.fetchone()
+            if not row:
+                return 0, None
+            return int(row["cnt"] or 0), row["max_updated"]
+
+    @staticmethod
     def upsert_brand(brand_dict: Dict[str, Any], commit: bool = True):
         query = """
         INSERT INTO brand_registry (
@@ -62,6 +75,178 @@ class BrandRegistryRepository:
         }
         with get_db_cursor(commit=commit) as cur:
             cur.execute(query, payload)
+
+
+class BrandCandidateRepository:
+    """Repository for ``brand_candidates`` discovered by Tier-4 NER and enriched by LLM."""
+
+    @staticmethod
+    def upsert_discovered_batch(
+        candidates: List[Dict[str, Any]], commit: bool = True
+    ) -> int:
+        """Aggregate and upsert newly discovered UNKNOWN_ORG mentions."""
+        if not candidates:
+            return 0
+        merged: Dict[str, Dict[str, Any]] = {}
+        for item in candidates:
+            norm = str(item.get("normalized_name") or "").strip().lower()
+            display = str(item.get("display_name") or norm).strip()
+            if not norm or not display:
+                continue
+            entry = merged.setdefault(
+                norm,
+                {
+                    "normalized_name": norm,
+                    "display_name": display,
+                    "mention_count": 0,
+                    "post_ids": [],
+                    "contexts": [],
+                },
+            )
+            entry["mention_count"] += int(item.get("mention_count", 1) or 1)
+            pid = str(item.get("post_id") or "").strip()
+            if pid and pid not in entry["post_ids"] and len(entry["post_ids"]) < 10:
+                entry["post_ids"].append(pid)
+            ctx = str(item.get("context") or "").strip()
+            if ctx and ctx not in entry["contexts"] and len(entry["contexts"]) < 5:
+                entry["contexts"].append(ctx[:300])
+
+        if not merged:
+            return 0
+
+        query = """
+        INSERT INTO brand_candidates (
+            normalized_name, display_name, mention_count, distinct_posts,
+            sample_post_ids, sample_contexts, status, first_seen_at, last_seen_at, updated_at
+        ) VALUES %s
+        ON CONFLICT (normalized_name) DO UPDATE SET
+            mention_count = brand_candidates.mention_count + EXCLUDED.mention_count,
+            distinct_posts = brand_candidates.distinct_posts + EXCLUDED.distinct_posts,
+            sample_post_ids = (
+                SELECT COALESCE(jsonb_agg(val), '[]'::jsonb)
+                FROM (
+                    SELECT DISTINCT val
+                    FROM jsonb_array_elements_text(
+                        brand_candidates.sample_post_ids || EXCLUDED.sample_post_ids
+                    ) AS t(val)
+                    LIMIT 10
+                ) s
+            ),
+            sample_contexts = (
+                SELECT COALESCE(jsonb_agg(val), '[]'::jsonb)
+                FROM (
+                    SELECT DISTINCT val
+                    FROM jsonb_array_elements_text(
+                        brand_candidates.sample_contexts || EXCLUDED.sample_contexts
+                    ) AS t(val)
+                    LIMIT 5
+                ) s
+            ),
+            last_seen_at = NOW(),
+            updated_at = NOW();
+        """
+        values = [
+            (
+                v["normalized_name"],
+                v["display_name"],
+                v["mention_count"],
+                max(1, len(v["post_ids"])),
+                json.dumps(v["post_ids"], ensure_ascii=False),
+                json.dumps(v["contexts"], ensure_ascii=False),
+                "discovered",
+            )
+            for v in merged.values()
+        ]
+        fast_execute_values(
+            query,
+            values,
+            template="(%s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, NOW(), NOW(), NOW())",
+            commit=commit,
+        )
+        return len(values)
+
+    @staticmethod
+    def list_pending_enrichment(
+        *, min_mentions: int = 3, min_posts: int = 2, limit: int = 20
+    ) -> List[Dict[str, Any]]:
+        with get_db_cursor(commit=False) as cur:
+            cur.execute(
+                """
+                SELECT *
+                FROM brand_candidates
+                WHERE status = 'discovered'
+                  AND mention_count >= %s
+                  AND distinct_posts >= %s
+                ORDER BY mention_count DESC, last_seen_at DESC
+                LIMIT %s;
+                """,
+                (int(min_mentions), int(min_posts), int(limit)),
+            )
+            return [dict(row) for row in cur.fetchall()]
+
+    @staticmethod
+    def list_candidates(
+        *, status: Optional[str] = None, limit: int = 50
+    ) -> List[Dict[str, Any]]:
+        query = "SELECT * FROM brand_candidates"
+        params: List[Any] = []
+        if status and status != "ALL":
+            query += " WHERE status = %s"
+            params.append(status)
+        query += " ORDER BY mention_count DESC, last_seen_at DESC LIMIT %s;"
+        params.append(int(limit))
+        with get_db_cursor(commit=False) as cur:
+            cur.execute(query, tuple(params))
+            return [dict(row) for row in cur.fetchall()]
+
+    @staticmethod
+    def get_candidate(normalized_name: str) -> Optional[Dict[str, Any]]:
+        with get_db_cursor(commit=False) as cur:
+            cur.execute(
+                "SELECT * FROM brand_candidates WHERE normalized_name = %s;",
+                (normalized_name.strip().lower(),),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+    @staticmethod
+    def save_enrichment_result(
+        *,
+        normalized_name: str,
+        status: str,
+        llm_model: Optional[str] = None,
+        confidence: float = 0.0,
+        enriched_payload: Optional[Dict[str, Any]] = None,
+        registered_brand_id: Optional[str] = None,
+        rejection_reason: Optional[str] = None,
+        commit: bool = True,
+    ) -> None:
+        with get_db_cursor(commit=commit) as cur:
+            cur.execute(
+                """
+                UPDATE brand_candidates SET
+                    status = %s,
+                    llm_model = COALESCE(%s, llm_model),
+                    enrichment_confidence = %s,
+                    enriched_payload = COALESCE(%s::jsonb, enriched_payload),
+                    registered_brand_id = COALESCE(%s, registered_brand_id),
+                    rejection_reason = %s,
+                    enriched_at = NOW(),
+                    updated_at = NOW()
+                WHERE normalized_name = %s;
+                """,
+                (
+                    status,
+                    llm_model,
+                    float(confidence),
+                    json.dumps(enriched_payload, ensure_ascii=False)
+                    if enriched_payload is not None
+                    else None,
+                    registered_brand_id,
+                    rejection_reason,
+                    normalized_name.strip().lower(),
+                ),
+            )
 
 
 class RawPostsRepository:

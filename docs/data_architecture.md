@@ -82,6 +82,7 @@ erDiagram
     brand_registry ||--o{ posts_scored : "monitors"
     brand_registry ||--o{ brand_metrics : "aggregates"
     brand_registry ||--o{ alerts : "triggers"
+    brand_candidates }o--o| brand_registry : "registers_into"
     raw_posts ||--o{ post_entities : "extracted_from"
     raw_posts ||--o{ posts_scored : "extracted_from"
     raw_posts ||--o{ engagement_snapshots : "tracks"
@@ -98,6 +99,24 @@ erDiagram
         boolean is_active
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    brand_candidates {
+        string normalized_name PK
+        string display_name
+        int mention_count
+        int distinct_posts
+        jsonb sample_post_ids
+        jsonb sample_contexts
+        string status
+        string llm_model
+        float enrichment_confidence
+        jsonb enriched_payload
+        string registered_brand_id FK
+        text rejection_reason
+        timestamptz first_seen_at
+        timestamptz last_seen_at
+        timestamptz enriched_at
     }
 
     raw_posts {
@@ -238,6 +257,11 @@ Lưu trữ các chỉ số thống kê tổng hợp theo cửa sổ trượt (Hy
 Lưu vết sự kiện cảnh báo đã phát sinh, phục vụ gửi thông báo và thu thập phản hồi của con người (Feedback Loop).
 - **Khóa chính:** `alert_id` (UUID).
 - **Trường quản trị:** `brand_id`, `level`, `bci`, `top_crisis_type`, `top_post_ids` (JSON danh sách bài viết tiêu biểu), `summary` (tóm tắt từ LLM), `status` (`open`, `acknowledged`, `resolved`, `false_alarm`), `feedback_correct`.
+
+#### Bảng 7: `brand_candidates` (Ứng viên thương hiệu mới từ NER + LLM — `05_brand_enrichment.sql`)
+- **Khóa chính:** `normalized_name` (tên thực thể `ORG` đã chuẩn hoá chữ thường).
+- **Chức năng:** Lưu hàng đợi các tổ chức chưa có trong `brand_registry` do tầng 4 NER (`UNKNOWN_ORG`) phát hiện trong luồng Spark, kèm bộ đếm `mention_count`, `distinct_posts`, mẫu ngữ cảnh `sample_contexts` (tối đa 5 câu) và kết quả làm giàu từ LLM (`llm_model`, `enrichment_confidence`, `enriched_payload`).
+- **Vòng đời trạng thái (`status`):** `discovered` $\rightarrow$ `enriched` (chờ duyệt) hoặc `auto_registered` (tự động upsert vào `brand_registry` khi đạt ngưỡng tin cậy) / `approved` (chuyên viên duyệt trên Streamlit hoặc CLI) / `rejected` (không phải thương hiệu hoặc trùng thương hiệu đã có).
 
 ---
 

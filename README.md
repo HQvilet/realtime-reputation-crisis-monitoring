@@ -14,7 +14,7 @@ Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Stru
 
 ## Cấu trúc dự án
 - `docs/`: tài liệu kiến trúc, ghi chú nghiên cứu và hướng dẫn vận hành
-- `src/`: mã nguồn các module nghiệp vụ (`ingestion`, `processing`, `models`, `scoring`, `streaming`, `storage`, `alerts`, `dashboard`, `config`)
+- `src/`: mã nguồn các module nghiệp vụ (`ingestion`, `processing`, `enrichment`, `models`, `scoring`, `streaming`, `storage`, `alerts`, `dashboard`, `config`)
 - `configs/`: cấu hình cho Kafka, Spark, PostgreSQL và nguồn thu thập (`ingestion_sources.json`)
 - `data/`: dữ liệu thô, dữ liệu đã xử lý và các file mẫu
 - `notebooks/`: phân tích khám phá, thu thập dữ liệu mẫu và huấn luyện mô hình
@@ -65,7 +65,30 @@ $env:NER_ENABLED="false"; docker compose up -d spark
 
 Toàn bộ biến môi trường và việc nạp file `.env` được tập trung tại `src/config/settings.py`; các module trong ứng dụng sử dụng đối tượng `settings` dùng chung thay vì đọc trực tiếp từ môi trường tiến trình.
 
-Các cấu hình phân tích và cảnh báo chính: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`, `INGESTION_SOURCES_FILE`, `INGESTION_ARCHIVE_DIR`, `INGESTION_ARCHIVE_MODE`.
+Các cấu hình phân tích và cảnh báo chính: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`, `INGESTION_SOURCES_FILE`, `INGESTION_ARCHIVE_DIR`, `INGESTION_ARCHIVE_MODE`, `BRAND_DISCOVERY_ENABLED`, `BRAND_AUTO_REGISTER_ENABLED`, `BRAND_REGISTRY_REFRESH_SECONDS`, `ENRICHMENT_LLM_PROVIDER`, `ENRICHMENT_LLM_API_KEY`, `ENRICHMENT_LLM_MODEL` (mặc định `gemini-3.5-flash-lite`).
+
+## Tự động phát hiện & thêm thương hiệu (NER + LLM)
+
+Hệ thống hỗ trợ tự động phát hiện các tổ chức/thương hiệu mới chưa có trong `brand_registry`:
+1. Tầng 4 NER (`Davlan/xlm-roberta-base-ner-hrl`) trong Spark trích xuất các thực thể `ORG` chưa khớp (`UNKNOWN_ORG`) và tích luỹ vào bảng `brand_candidates`.
+2. Worker làm giàu bất đồng bộ (`src/enrichment/service.py`) gọi LLM (mặc định **Gemini `gemini-3.5-flash-lite`**, hỗ trợ cả OpenAI-compatible) để kiểm chứng có phải thương hiệu thật hay không và sinh metadata chuẩn (`brand_id`, `canonical_name`, `aliases`, `products`, `domains`, `ambiguous_aliases`).
+3. Các thương hiệu đạt độ tin cậy cao (`BRAND_AUTO_REGISTER_ENABLED=true`, `confidence >= BRAND_AUTO_REGISTER_MIN_CONFIDENCE`) được tự động đăng ký vào `brand_registry`; các trường hợp cần duyệt có thể xem và phê duyệt trực tiếp trên Streamlit Dashboard hoặc qua CLI.
+4. Spark worker tự động hot-reload `brand_registry` theo chu kỳ `BRAND_REGISTRY_REFRESH_SECONDS` (mặc định 300s) mà không cần tải lại mô hình NER.
+
+```powershell
+# Chạy 1 lượt làm giàu ứng viên từ PostgreSQL
+python -m src.enrichment.service --once
+
+# Hoặc chạy liên tục theo chu kỳ (mặc định 300s)
+python -m src.enrichment.service --daemon --interval 300
+
+# Thử nghiệm phát hiện & làm giàu trực tiếp từ một đoạn văn bản (không ghi DB)
+python -m src.enrichment.service --from-text "Khách hàng phàn nàn về chất lượng giao hàng của Giao Hàng Nhanh" --dry-run
+
+# Xem danh sách / duyệt / từ chối ứng viên qua CLI
+python -m src.enrichment.service --list-pending
+python -m src.enrichment.service --approve "giao hàng nhanh"
+```
 
 ## Dashboard Streamlit
 
@@ -80,6 +103,7 @@ Các tính năng chính trên Dashboard:
 - Thẻ KPI tổng quan: tổng bài đã chấm điểm, bài rủi ro cao (`CRS ≥ 70`), CRS trung bình, tỷ lệ tiêu cực, BCI hiện tại, số cảnh báo mở và độ trễ pipeline p95.
 - Biểu đồ diễn biến BCI theo thương hiệu, khối lượng & tỷ lệ tiêu cực, CRS theo thương hiệu, phân bố nhóm khủng hoảng và phân bố sắc thái.
 - Bảng bài viết rủi ro cao kèm link bấm trực tiếp, cùng biểu mẫu **Human-in-the-Loop** cho phép chuyên viên cập nhật trạng thái (`acknowledged` / `investigating` / `resolved` / `false_alarm`) và phản hồi độ chính xác trực tiếp vào bảng `alerts`.
+- Khu vực **Thương hiệu mới phát hiện (NER + LLM)** hiển thị bảng `brand_candidates`, ngữ cảnh mẫu, JSON đề xuất từ LLM và nút duyệt/từ chối để đăng ký trực tiếp vào `brand_registry`.
 
 ## Ghi chú vận hành
 - **Ingestion service** hỗ trợ chạy định kỳ Apify Actor (có xoay vòng nhiều token qua `APIFY_API_TOKENS`), thu thập Reddit công khai qua `.json` có fallback tự động sang Arctic Shift (`type: "reddit"`), tự sinh truy vấn động từ bảng PostgreSQL `brand_registry` (`use_brand_registry: true`) và đọc file JSONL từ crawler bên ngoài. Bản ghi lỗi được đẩy sang Kafka topic `dead_letter`, còn khi Kafka broker gián đoạn, message sẽ được lưu tạm an toàn vào SQLite spool cục bộ và tự gửi lại khi kết nối phục hồi.

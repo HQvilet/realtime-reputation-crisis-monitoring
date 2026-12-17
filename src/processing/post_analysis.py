@@ -66,6 +66,7 @@ class ScoredPost:
     is_duplicate: bool = False
     cluster_id: Optional[str] = None
     engagement_snapshot: Optional[Dict[str, Any]] = None
+    unknown_mentions: List[Dict[str, Any]] = None  # type: ignore[assignment]
 
     def analysis(self) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
@@ -98,6 +99,8 @@ class ScoredPost:
         }
         if self.engagement_snapshot is not None:
             payload["engagement_snapshot"] = self.engagement_snapshot
+        if self.unknown_mentions:
+            payload["unknown_mentions"] = list(self.unknown_mentions)
         return payload
 
     def analysis_json(self) -> str:
@@ -105,7 +108,7 @@ class ScoredPost:
 
     def flat_row(self) -> Dict[str, Any]:
         """Linked post + ``text_analysis_json`` (Spark output schema)."""
-        row = dict(self.linked)
+        row = {k: v for k, v in self.linked.items() if not k.startswith("_")}
         row["text_analysis_json"] = self.analysis_json()
         return row
 
@@ -247,6 +250,7 @@ class PostAnalyzer:
             is_duplicate=is_duplicate,
             cluster_id=cluster_id,
             engagement_snapshot=snapshot,
+            unknown_mentions=list(linked.get("_unknown_mentions") or []),
         )
 
     def analyze(self, payload: Mapping[str, Any]) -> ScoredPost:

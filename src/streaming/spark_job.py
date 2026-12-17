@@ -116,6 +116,7 @@ def link_raw_mention(
         "scraped_at": payload["scraped_at"],
         "is_truncated": bool(payload.get("is_truncated", False)),
         "entity_links_json": json.dumps(entity_links, ensure_ascii=False),
+        "_unknown_mentions": list(getattr(result, "unknown_mentions", None) or []),
     }
 
 
@@ -230,6 +231,8 @@ def _analyze_partition(pdf_iterator: Iterator[Any]) -> Iterator[Any]:
     linker = analyzer.linker if analyzer is not None else None
     if linker is None:
         linker = _get_linker()
+    if hasattr(linker, "refresh_if_stale"):
+        linker.refresh_if_stale()
 
     for frame in pdf_iterator:
         payloads = [
@@ -440,6 +443,7 @@ def _write_partition(rows: Iterable[Any]) -> None:
             entity_rows = []
             scored_rows = []
             snapshot_rows_by_key = {}
+            unknown_candidates = []
             for row in items:
                 record = row.asDict(recursive=True)
                 raw_posts.append(
@@ -470,6 +474,9 @@ def _write_partition(rows: Iterable[Any]) -> None:
                     snap_row = _snapshot_values(record, analysis)
                     if snap_row is not None:
                         snapshot_rows_by_key[(snap_row[0], snap_row[1])] = snap_row
+                    if settings.brand_discovery_enabled:
+                        for unk in analysis.get("unknown_mentions") or ():
+                            unknown_candidates.append(unk)
                 for link in json.loads(record["entity_links_json"]):
                     entity_rows.append(
                         (
@@ -509,6 +516,13 @@ def _write_partition(rows: Iterable[Any]) -> None:
                         page_size=100,
                     )
             connection.commit()
+            if unknown_candidates:
+                try:
+                    from src.storage.repositories import BrandCandidateRepository
+
+                    BrandCandidateRepository.upsert_discovered_batch(unknown_candidates, commit=True)
+                except Exception as exc:
+                    logger.warning("Could not persist discovered brand candidates (%s)", exc)
             total_raw += len(raw_posts)
             total_entities += len(entity_rows)
             total_scored += len(scored_rows)

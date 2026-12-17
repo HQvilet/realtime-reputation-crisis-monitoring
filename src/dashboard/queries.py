@@ -468,3 +468,178 @@ def update_alert_feedback(
             ),
         )
     conn.commit()
+
+
+def fetch_brand_candidates(
+    conn: Any,
+    *,
+    status: Optional[str] = None,
+    limit: int = 50,
+) -> List[Dict[str, Any]]:
+    """Fetch discovered brand candidates from ``brand_candidates``."""
+    query = """
+        SELECT
+            normalized_name,
+            display_name,
+            mention_count,
+            distinct_posts,
+            status,
+            llm_model,
+            enrichment_confidence,
+            registered_brand_id,
+            rejection_reason,
+            sample_contexts,
+            enriched_payload,
+            first_seen_at,
+            last_seen_at
+        FROM brand_candidates
+    """
+    params: List[Any] = []
+    if status and status != "ALL":
+        query += " WHERE status = %s"
+        params.append(status)
+    query += " ORDER BY mention_count DESC, last_seen_at DESC LIMIT %s;"
+    params.append(int(limit))
+    try:
+        with conn.cursor() as cur:
+            cur.execute(query, tuple(params))
+            return [
+                {
+                    "normalized_name": str(r[0]),
+                    "display_name": str(r[1]),
+                    "mention_count": int(r[2] or 0),
+                    "distinct_posts": int(r[3] or 0),
+                    "status": str(r[4] or "discovered"),
+                    "llm_model": str(r[5] or ""),
+                    "confidence": round(float(r[6] or 0.0), 2),
+                    "registered_brand_id": str(r[7] or ""),
+                    "rejection_reason": str(r[8] or ""),
+                    "sample_contexts": r[9] or [],
+                    "enriched_payload": r[10],
+                    "first_seen_at": r[11],
+                    "last_seen_at": r[12],
+                }
+                for r in cur.fetchall()
+            ]
+    except Exception:
+        conn.rollback()
+        return []
+
+
+def approve_brand_candidate(conn: Any, *, normalized_name: str) -> str:
+    """Approve a candidate, upsert its enriched profile into ``brand_registry``, and return brand_id."""
+    import json
+    from src.enrichment.pipeline import sanitize_brand_payload
+    from src.processing.brand_registry import BrandRegistry
+
+    key = normalized_name.strip().lower()
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT display_name, enriched_payload, llm_model, enrichment_confidence "
+            "FROM brand_candidates WHERE normalized_name = %s;",
+            (key,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError(f"Không tìm thấy ứng viên `{key}`.")
+        display_name, payload, llm_model, confidence = row
+        if not isinstance(payload, dict) or not payload.get("canonical_name"):
+            payload = {"canonical_name": display_name, "aliases": [display_name.lower()]}
+
+        cur.execute(
+            "SELECT brand_id, canonical_name, aliases, products, domains, "
+            "ambiguous_aliases, target_languages, description "
+            "FROM brand_registry WHERE is_active = TRUE;"
+        )
+        existing_rows = [
+            {
+                "brand_id": r[0],
+                "canonical_name": r[1],
+                "aliases": r[2] or [],
+                "products": r[3] or [],
+                "domains": r[4] or [],
+                "ambiguous_aliases": r[5] or [],
+                "target_languages": r[6] or ["vi", "en"],
+                "description": r[7] or "",
+            }
+            for r in cur.fetchall()
+        ]
+        sanitized = sanitize_brand_payload(
+            payload, existing_registry=BrandRegistry.load_from_rows(existing_rows)
+        )
+        if not sanitized.get("brand_id"):
+            raise ValueError(f"Không thể tạo brand_id hợp lệ cho `{key}`.")
+
+        cur.execute(
+            """
+            INSERT INTO brand_registry (
+                brand_id, canonical_name, aliases, products,
+                domains, ambiguous_aliases,
+                target_languages, description, is_active, updated_at
+            ) VALUES (
+                %s, %s, %s::jsonb, %s::jsonb,
+                %s::jsonb, %s::jsonb,
+                %s::jsonb, %s, TRUE, NOW()
+            )
+            ON CONFLICT (brand_id) DO UPDATE SET
+                canonical_name = EXCLUDED.canonical_name,
+                aliases = EXCLUDED.aliases,
+                products = EXCLUDED.products,
+                domains = EXCLUDED.domains,
+                ambiguous_aliases = EXCLUDED.ambiguous_aliases,
+                target_languages = EXCLUDED.target_languages,
+                description = EXCLUDED.description,
+                is_active = TRUE,
+                updated_at = NOW();
+            """,
+            (
+                sanitized["brand_id"],
+                sanitized["canonical_name"],
+                json.dumps(sanitized.get("aliases", []), ensure_ascii=False),
+                json.dumps(sanitized.get("products", []), ensure_ascii=False),
+                json.dumps(sanitized.get("domains", []), ensure_ascii=False),
+                json.dumps(sanitized.get("ambiguous_aliases", []), ensure_ascii=False),
+                json.dumps(sanitized.get("target_languages", ["vi", "en"]), ensure_ascii=False),
+                sanitized.get("description", ""),
+            ),
+        )
+        cur.execute(
+            """
+            UPDATE brand_candidates SET
+                status = 'approved',
+                llm_model = COALESCE(%s, llm_model),
+                enrichment_confidence = %s,
+                enriched_payload = %s::jsonb,
+                registered_brand_id = %s,
+                rejection_reason = NULL,
+                updated_at = NOW()
+            WHERE normalized_name = %s;
+            """,
+            (
+                llm_model,
+                float(confidence or 1.0),
+                json.dumps(sanitized, ensure_ascii=False),
+                sanitized["brand_id"],
+                key,
+            ),
+        )
+    conn.commit()
+    return sanitized["brand_id"]
+
+
+def reject_brand_candidate(
+    conn: Any, *, normalized_name: str, reason: str = "Rejected via Dashboard"
+) -> None:
+    """Mark a candidate in ``brand_candidates`` as rejected."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE brand_candidates SET
+                status = 'rejected',
+                rejection_reason = %s,
+                updated_at = NOW()
+            WHERE normalized_name = %s;
+            """,
+            (reason.strip() or "Rejected via Dashboard", normalized_name.strip().lower()),
+        )
+    conn.commit()

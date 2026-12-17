@@ -77,6 +77,16 @@ class Settings:
     alert_min_level: int
     alert_cooldown_minutes: int
     alert_webhook_url: str | None
+    brand_discovery_enabled: bool
+    brand_discovery_min_mentions: int
+    brand_discovery_min_posts: int
+    brand_auto_register_enabled: bool
+    brand_auto_register_min_confidence: float
+    brand_registry_refresh_seconds: int
+    enrichment_llm_provider: str
+    enrichment_llm_api_key: str | None
+    enrichment_llm_api_url: str | None
+    enrichment_llm_model: str
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -158,6 +168,34 @@ class Settings:
             alert_min_level=int(os.getenv("ALERT_MIN_LEVEL", "1")),
             alert_cooldown_minutes=int(os.getenv("ALERT_COOLDOWN_MINUTES", "60")),
             alert_webhook_url=os.getenv("ALERT_WEBHOOK_URL") or None,
+            brand_discovery_enabled=os.getenv("BRAND_DISCOVERY_ENABLED", "true")
+            .strip()
+            .lower()
+            not in {"0", "false", "no", "off"},
+            brand_discovery_min_mentions=int(
+                os.getenv("BRAND_DISCOVERY_MIN_MENTIONS", "3")
+            ),
+            brand_discovery_min_posts=int(os.getenv("BRAND_DISCOVERY_MIN_POSTS", "2")),
+            brand_auto_register_enabled=os.getenv(
+                "BRAND_AUTO_REGISTER_ENABLED", "true"
+            )
+            .strip()
+            .lower()
+            not in {"0", "false", "no", "off"},
+            brand_auto_register_min_confidence=float(
+                os.getenv("BRAND_AUTO_REGISTER_MIN_CONFIDENCE", "0.85")
+            ),
+            brand_registry_refresh_seconds=int(
+                os.getenv("BRAND_REGISTRY_REFRESH_SECONDS", "300")
+            ),
+            enrichment_llm_provider=os.getenv("ENRICHMENT_LLM_PROVIDER", "gemini")
+            .strip()
+            .lower(),
+            enrichment_llm_api_key=os.getenv("ENRICHMENT_LLM_API_KEY") or None,
+            enrichment_llm_api_url=os.getenv("ENRICHMENT_LLM_API_URL") or None,
+            enrichment_llm_model=os.getenv(
+                "ENRICHMENT_LLM_MODEL", "gemini-3.5-flash-lite"
+            ).strip(),
         )
 
 

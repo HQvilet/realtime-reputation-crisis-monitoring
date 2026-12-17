@@ -205,7 +205,8 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
   - **Hypertables:** Tự động chia nhỏ bảng `posts_scored` và `engagement_snapshots` thành các chunk 1 ngày; bảng `brand_metrics` thành chunk 7 ngày. Giúp thao tác chèn (Write) và truy vấn phạm vi thời gian (Time-range Query) của Streamlit Dashboard luôn duy trì tốc độ cao ngay cả khi dữ liệu lên tới hàng chục triệu bản ghi.
   - **Compression Policy:** Sau 7 ngày, các chunk của `posts_scored` được nén theo cột phân đoạn `brand_id`, giảm tiêu thụ dung lượng đĩa cứng.
   - **Data Access Objects (DAO):** Module cung cấp các lớp truy xuất dữ liệu an toàn, chống SQL Injection:
-    - `BrandRegistryRepository`: Quản lý danh mục thương hiệu và từ khóa.
+    - `BrandRegistryRepository`: Quản lý danh mục thương hiệu, kiểm tra phiên bản danh mục (`get_catalog_version`) cho cơ chế hot-reload theo TTL.
+    - `BrandCandidateRepository`: Lưu và cập nhật ứng viên thương hiệu mới trong bảng `brand_candidates`.
     - `RawPostsRepository`: Thao tác ghi nhận bài viết thô (Upsert an toàn).
     - `PostsScoredRepository`: Ghi nhận kết quả chấm điểm NLP và trích xuất top bài viết rủi ro cao.
     - `BrandMetricsRepository`: Lưu trữ chỉ số cửa sổ trượt và truy vấn lịch sử $BCI$.
@@ -231,5 +232,5 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
   - Mô hình ngôn ngữ lớn (LLM như Gemini / GPT) **không nằm trong luồng xử lý trực tiếp** (Kafka $\rightarrow$ PySpark) nhằm bảo đảm độ trễ thời gian thực $\le 60\text{s}$ và tối ưu hóa chi phí token.
   - LLM chỉ được chạy ngoại tuyến (Batch Offline) trong các trường hợp:
     1. **Tự động tóm tắt nguyên nhân:** Định kỳ mỗi 15 phút, tiến trình nền đọc các cảnh báo mới phát sinh trong bảng `alerts`, nạp các bài viết có $CRS$ cao nhất cho LLM để tạo ra bản tóm tắt ngắn gọn (3 - 5 câu) về nguyên nhân cốt lõi và đề xuất hành động cho ban lãnh đạo.
-    2. **Khám phá chủ đề mới:** Phát hiện các từ lóng hoặc cách gọi châm biếm mới của cộng đồng mạng đối với thương hiệu để tự động đề xuất bổ sung vào `brand_registry`.
+    2. **Tự động phát hiện & thêm thương hiệu (NER + LLM — `src/enrichment/`):** Tầng 4 NER (`Davlan/xlm-roberta-base-ner-hrl`) ghi nhận các thực thể `ORG` chưa có trong danh mục (`UNKNOWN_ORG`) vào bảng `brand_candidates`. Tiến trình bất đồng bộ `src/enrichment/service.py` dùng `LLMBrandEnricher` (mặc định Gemini `gemini-3.5-flash-lite`, hỗ trợ OpenAI-compatible) để kiểm chứng thương hiệu, sinh metadata (`brand_id`, `canonical_name`, `aliases`, `products`, `domains`, `ambiguous_aliases`), khử trùng lặp/hạ cấp từ viết tắt ngắn ($\le 3$ ký tự) sang `ambiguous_aliases`, và tự động đăng ký vào `brand_registry` khi vượt ngưỡng tin cậy (hoặc chờ duyệt trên Streamlit Dashboard). Spark worker tự động hot-reload `brand_registry` theo chu kỳ `BRAND_REGISTRY_REFRESH_SECONDS` mà không tải lại mô hình NER.
     3. **Human-in-the-Loop Feedback:** Khi chuyên viên trực đánh giá cờ `feedback_correct = False` (báo động giả) trên Streamlit Dashboard, các mẫu này được tự động gắn nhãn lưu trữ để đưa vào đợt huấn luyện lại (Retraining) mô hình XLM-RoBERTa hàng tháng.
