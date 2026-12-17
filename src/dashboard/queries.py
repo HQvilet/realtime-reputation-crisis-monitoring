@@ -331,6 +331,74 @@ def fetch_sentiment_distribution(
         return [{"sentiment": str(r[0]), "count": int(r[1] or 0)} for r in cur.fetchall()]
 
 
+def fetch_aspect_distribution(
+    conn: Any,
+    *,
+    brand_id: Optional[str] = None,
+    since: Optional[datetime] = None,
+    limit: int = 24,
+) -> List[Dict[str, Any]]:
+    where_sql, params = _build_filters(brand_id=brand_id, since=since)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    elem->>'aspect' AS aspect_label,
+                    COALESCE(elem->>'sentiment', 'neutral') AS sentiment,
+                    COUNT(*)::int AS cnt
+                FROM posts_scored ps,
+                     LATERAL jsonb_array_elements(COALESCE(ps.aspects, '[]'::jsonb)) AS elem
+                {where_sql}
+                GROUP BY elem->>'aspect', COALESCE(elem->>'sentiment', 'neutral')
+                ORDER BY cnt DESC
+                LIMIT %s;
+                """,
+                tuple([*params, limit]),
+            )
+            return [
+                {"aspect": str(r[0]), "sentiment": str(r[1]), "count": int(r[2] or 0)}
+                for r in cur.fetchall()
+                if r[0]
+            ]
+    except Exception:
+        rollback = getattr(conn, "rollback", None)
+        if callable(rollback):
+            rollback()
+        return []
+
+
+def fetch_topic_distribution(
+    conn: Any,
+    *,
+    brand_id: Optional[str] = None,
+    since: Optional[datetime] = None,
+    limit: int = 15,
+) -> List[Dict[str, Any]]:
+    where_sql, params = _build_filters(brand_id=brand_id, since=since)
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT
+                elem->>'topic' AS topic_label,
+                COALESCE(elem->>'source', 'keyphrase') AS source,
+                COUNT(*)::int AS cnt
+            FROM posts_scored ps,
+                 LATERAL jsonb_array_elements(COALESCE(ps.topics, '[]'::jsonb)) AS elem
+            {where_sql}
+            GROUP BY elem->>'topic', COALESCE(elem->>'source', 'keyphrase')
+            ORDER BY cnt DESC
+            LIMIT %s;
+            """,
+            tuple([*params, limit]),
+        )
+        return [
+            {"topic": str(r[0]), "source": str(r[1]), "count": int(r[2] or 0)}
+            for r in cur.fetchall()
+            if r[0]
+        ]
+
+
 def fetch_high_risk_posts(
     conn: Any,
     *,

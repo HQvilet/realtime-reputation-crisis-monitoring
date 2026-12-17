@@ -71,3 +71,42 @@ def test_multi_brand_target_separation():
     assert "[E] Shopee [/E]" in shopee_rec.target_text
     assert "[E] Lazada [/E]" in lazada_rec.target_text
     assert shopee_rec.is_multi_brand is True
+
+
+def test_format_target_text_reanchors_shifted_span_after_normalization():
+    formatter = TargetSentimentFormatter()
+    # Suppose upstream Tier 2 computed span=(0, 7) on normalized text after stripping URL,
+    # whereas in the original text "VinFast" starts much later.
+    raw_text = "https://example.com/news/12345 VinFast thu hồi xe điện"
+    entities = [
+        DisambiguatedEntity(
+            brand_id="vinfast",
+            canonical_name="VinFast",
+            matched_mention="vinfast",
+            span=(0, 7),  # shifted offset from normalized text
+            link_confidence=0.98,
+            status=LinkingStatus.AUTO_LINKED,
+            match_tier="exact",
+            pattern_type="canonical",
+        )
+    ]
+
+    marked = formatter.format_target_text(raw_text, "vinfast", entities)
+    assert "[E] VinFast [/E]" in marked
+    assert "[E] https:/ [/E]" not in marked
+
+
+def test_extract_entity_context_strips_markers_and_scopes_multi_brand_clauses():
+    target_vf = "[E] VinFast [/E] thu hồi xe do lỗi pin, trong khi Grab giao hàng rất tốt."
+    target_grab = "VinFast thu hồi xe do lỗi pin, trong khi [E] Grab [/E] giao hàng rất tốt."
+
+    single_ctx = TargetSentimentFormatter.extract_entity_context(target_vf, is_multi_brand=False)
+    assert "[E]" not in single_ctx and "[/E]" not in single_ctx
+    assert "VinFast" in single_ctx and "Grab" in single_ctx
+
+    vf_ctx = TargetSentimentFormatter.extract_entity_context(target_vf, is_multi_brand=True)
+    grab_ctx = TargetSentimentFormatter.extract_entity_context(target_grab, is_multi_brand=True)
+
+    assert "[E]" not in vf_ctx and "[E]" not in grab_ctx
+    assert "VinFast" in vf_ctx and "lỗi pin" in vf_ctx and "Grab" not in vf_ctx
+    assert "Grab" in grab_ctx and "giao hàng" in grab_ctx and "VinFast" not in grab_ctx

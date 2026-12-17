@@ -21,11 +21,13 @@ import argparse
 import json
 import logging
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from src.config import settings
+from src.models.target_sentiment import TargetSentimentFormatter
+from src.processing.aspect_extractor import AspectExtractor, AspectMention
 from src.processing.crisis_classifier import (
     ClassificationResult,
     CrisisClassifier,
@@ -36,6 +38,7 @@ from src.processing.duplicate_detector import (
     DuplicateMatch,
     MinHashDuplicateDetector,
 )
+from src.processing.topic_extractor import TopicExtractor, TopicItem
 from src.scoring.crs import (
     ActivatedCrisis,
     CRSResult,
@@ -55,6 +58,48 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
+class BrandAnalysis:
+    """Target-dependent classification, aspects, topics and CRS for one brand."""
+
+    brand_id: str
+    classification: ClassificationResult
+    activated: List[ActivatedCrisis]
+    severity: float
+    crs: CRSResult
+    aspects: List[AspectMention] = field(default_factory=list)
+    topics: List[TopicItem] = field(default_factory=list)
+
+    def as_dict(self) -> Dict[str, Any]:
+        payload: Dict[str, Any] = dict(self.crs.as_dict())
+        payload.update(
+            {
+                "sentiment_label": self.classification.sentiment_label,
+                "sentiment_probs": {
+                    key: round(float(value), 6)
+                    for key, value in self.classification.sentiment_probs.items()
+                },
+                "neg_prob": round(float(self.classification.neg_prob), 6),
+                "emotion_probs": {
+                    key: round(float(value), 6)
+                    for key, value in self.classification.emotion_probs.items()
+                },
+                "top_emotion": self.classification.top_emotion,
+                "crisis_probs": {
+                    key: round(float(value), 6)
+                    for key, value in self.classification.crisis_probs.items()
+                },
+                "top_crisis": self.classification.top_crisis,
+                "spam_prob": round(float(self.classification.spam_prob), 6),
+                "crisis_type": crisis_payload(self.activated),
+                "severity_topic": float(self.severity),
+                "aspects": [item.as_dict() for item in self.aspects],
+                "topics": [item.as_dict() for item in self.topics],
+            }
+        )
+        return payload
+
+
+@dataclass
 class ScoredPost:
     """Flat view of one analyzed post, ready for Spark/JSONL output."""
 
@@ -66,8 +111,18 @@ class ScoredPost:
     is_duplicate: bool = False
     cluster_id: Optional[str] = None
     engagement_snapshot: Optional[Dict[str, Any]] = None
+    aspects: List[AspectMention] = field(default_factory=list)
+    topics: List[TopicItem] = field(default_factory=list)
+    brand_analyses: Dict[str, BrandAnalysis] = field(default_factory=dict)
 
     def analysis(self) -> Dict[str, Any]:
+        brands_payload: Dict[str, Any] = {}
+        for brand_id, result in self.brand_crs.items():
+            if brand_id in self.brand_analyses:
+                brands_payload[brand_id] = self.brand_analyses[brand_id].as_dict()
+            else:
+                brands_payload[brand_id] = result.as_dict()
+
         payload: Dict[str, Any] = {
             "model_version": self.classification.model_version,
             "sentiment_label": self.classification.sentiment_label,
@@ -91,10 +146,9 @@ class ScoredPost:
             "cluster_id": self.cluster_id,
             "crisis_type": crisis_payload(self.activated),
             "severity_topic": float(self.severity),
-            "brands": {
-                brand_id: result.as_dict()
-                for brand_id, result in self.brand_crs.items()
-            },
+            "aspects": [item.as_dict() for item in self.aspects],
+            "topics": [item.as_dict() for item in self.topics],
+            "brands": brands_payload,
         }
         if self.engagement_snapshot is not None:
             payload["engagement_snapshot"] = self.engagement_snapshot
@@ -123,6 +177,8 @@ class PostAnalyzer:
         default_brand_id: Optional[str] = None,
         use_dedup: Optional[bool] = None,
         duplicate_threshold: Optional[float] = None,
+        aspect_extractor: Optional[AspectExtractor] = None,
+        topic_extractor: Optional[TopicExtractor] = None,
     ) -> None:
         self._linker = linker
         self._classifier = classifier
@@ -139,6 +195,8 @@ class PostAnalyzer:
             if duplicate_threshold is None
             else float(duplicate_threshold)
         )
+        self.aspect_extractor = aspect_extractor or AspectExtractor()
+        self.topic_extractor = topic_extractor or TopicExtractor()
 
     @property
     def linker(self):
@@ -169,16 +227,42 @@ class PostAnalyzer:
             linked = _linked_without_entities(decoded)
         return decoded, linked
 
+    @staticmethod
+    def _extract_target_specs(
+        linked: Mapping[str, Any],
+    ) -> List[Tuple[str, str, str, bool, str]]:
+        """Return ``(brand_id, role, target_text, is_multi_brand, canonical_name)``."""
+        links = json.loads(linked.get("entity_links_json") or "[]")
+        specs: List[Tuple[str, str, str, bool, str]] = []
+        fallback_text = str(linked.get("text") or "")
+        multi = len(links) > 1
+        for link in links:
+            brand_id = link.get("brand_id")
+            if not brand_id:
+                continue
+            role = str(link.get("role") or "primary")
+            target_text = str(link.get("target_text") or "").strip() or fallback_text
+            is_multi = bool(link.get("is_multi_brand", multi))
+            canonical = str(link.get("canonical_name") or brand_id)
+            specs.append((str(brand_id), role, target_text, is_multi, canonical))
+        return specs
+
     def _score(
         self,
         decoded: Mapping[str, Any],
         linked: Mapping[str, Any],
         classification: ClassificationResult,
         *,
+        brand_classifications: Optional[Mapping[str, ClassificationResult]] = None,
+        brand_target_texts: Optional[Mapping[str, str]] = None,
+        post_aspects: Optional[List[AspectMention]] = None,
+        post_topics: Optional[List[TopicItem]] = None,
+        brand_aspects_map: Optional[Mapping[str, List[AspectMention]]] = None,
+        brand_topics_map: Optional[Mapping[str, List[TopicItem]]] = None,
         propagation: Optional[PropagationMetrics] = None,
         duplicate_match: Optional[DuplicateMatch] = None,
     ) -> ScoredPost:
-        """Turn one classification into activated labels + per-brand CRS."""
+        """Turn classifications into activated labels, aspects, topics + per-brand CRS."""
         from src.streaming.spark_job import _parse_utc_timestamp
 
         activated = activate_crisis_types(classification.crisis_probs, self.thresholds)
@@ -207,18 +291,43 @@ class PostAnalyzer:
         cluster_id = duplicate_match.cluster_id if duplicate_match else None
 
         links = json.loads(linked.get("entity_links_json") or "[]")
-        brand_ids = [link.get("brand_id") for link in links if link.get("brand_id")]
+        brand_ids = [str(link["brand_id"]) for link in links if link.get("brand_id")]
         if not brand_ids and self.default_brand_id:
             brand_ids = [self.default_brand_id]
 
+        raw_text = str(linked.get("text") or "")
+        resolved_post_aspects = (
+            list(post_aspects)
+            if post_aspects is not None
+            else self.aspect_extractor.extract(
+                raw_text, default_sentiment=classification.sentiment_label
+            )
+        )
+        resolved_post_topics = (
+            list(post_topics)
+            if post_topics is not None
+            else self.topic_extractor.extract_one(
+                raw_text,
+                activated_crises=activated,
+                aspects=resolved_post_aspects,
+            )
+        )
+
         brand_crs: Dict[str, CRSResult] = {}
-        for brand_id in brand_ids:
-            bid = str(brand_id)
-            brand_crs[bid] = compute_crs(
-                neg_prob=classification.neg_prob,
-                anger_prob=classification.emotion_probs.get("anger", 0.0),
-                disgust_prob=classification.emotion_probs.get("disgust", 0.0),
-                severity=severity,
+        brand_analyses: Dict[str, BrandAnalysis] = {}
+        for bid in brand_ids:
+            b_cls = (
+                brand_classifications.get(bid)
+                if brand_classifications and bid in brand_classifications
+                else classification
+            )
+            b_activated = activate_crisis_types(b_cls.crisis_probs, self.thresholds)
+            b_severity = compute_severity_topic(b_activated)
+            b_crs = compute_crs(
+                neg_prob=b_cls.neg_prob,
+                anger_prob=b_cls.emotion_probs.get("anger", 0.0),
+                disgust_prob=b_cls.emotion_probs.get("disgust", 0.0),
+                severity=b_severity,
                 source_reach=reach,
                 verified=verified,
                 velocity_norm=propagation.velocity_norm,
@@ -226,6 +335,43 @@ class PostAnalyzer:
                 engagement_norm=propagation.engagement_norm,
                 has_velocity=propagation.has_velocity,
                 has_acceleration=propagation.has_acceleration,
+            )
+            brand_crs[bid] = b_crs
+
+            target_text = (
+                brand_target_texts.get(bid)
+                if brand_target_texts and bid in brand_target_texts
+                else None
+            )
+            if brand_aspects_map is not None and bid in brand_aspects_map:
+                b_aspects = list(brand_aspects_map[bid])
+            elif target_text:
+                b_aspects = self.aspect_extractor.extract(
+                    raw_text,
+                    target_text=target_text,
+                    default_sentiment=b_cls.sentiment_label,
+                    scope_to_entity=(len(brand_ids) > 1),
+                )
+            else:
+                b_aspects = list(resolved_post_aspects)
+
+            if brand_topics_map is not None and bid in brand_topics_map:
+                b_topics = list(brand_topics_map[bid])
+            else:
+                b_topics = self.topic_extractor.extract_one(
+                    raw_text,
+                    activated_crises=b_activated,
+                    aspects=b_aspects,
+                )
+
+            brand_analyses[bid] = BrandAnalysis(
+                brand_id=bid,
+                classification=b_cls,
+                activated=b_activated,
+                severity=b_severity,
+                crs=b_crs,
+                aspects=b_aspects,
+                topics=b_topics,
             )
 
         snapshot = {
@@ -247,12 +393,42 @@ class PostAnalyzer:
             is_duplicate=is_duplicate,
             cluster_id=cluster_id,
             engagement_snapshot=snapshot,
+            aspects=resolved_post_aspects,
+            topics=resolved_post_topics,
+            brand_analyses=brand_analyses,
         )
 
     def analyze(self, payload: Mapping[str, Any]) -> ScoredPost:
         decoded, linked = self._prepare(payload)
-        classification = self.classifier.classify_one(linked["text"])
-        return self._score(decoded, linked, classification)
+        target_specs = self._extract_target_specs(linked)
+        if not target_specs:
+            classification = self.classifier.classify_one(linked["text"])
+            return self._score(decoded, linked, classification)
+
+        texts = [
+            TargetSentimentFormatter.extract_entity_context(
+                target_text, is_multi_brand=is_multi
+            )
+            for _, _, target_text, is_multi, _ in target_specs
+        ]
+        classifications = self.classifier.classify(texts, batch_size=max(1, len(texts)))
+        brand_cls: Dict[str, ClassificationResult] = {}
+        brand_targets: Dict[str, str] = {}
+        primary_cls: Optional[ClassificationResult] = None
+        for (bid, role, target_text, _, _), cls_res in zip(target_specs, classifications):
+            brand_cls[bid] = cls_res
+            brand_targets[bid] = target_text
+            if role == "primary" and primary_cls is None:
+                primary_cls = cls_res
+        if primary_cls is None:
+            primary_cls = classifications[0]
+        return self._score(
+            decoded,
+            linked,
+            primary_cls,
+            brand_classifications=brand_cls,
+            brand_target_texts=brand_targets,
+        )
 
     def analyze_many(
         self,
@@ -262,11 +438,11 @@ class PostAnalyzer:
         propagation_by_post: Optional[Mapping[str, PropagationMetrics]] = None,
         reference_posts: Sequence[Tuple[str, str]] = (),
     ) -> List[Optional[ScoredPost]]:
-        """Analyze a batch, classifying all posts in as few ONNX calls as possible.
+        """Analyze a batch, classifying all target texts in as few ONNX calls as possible.
 
-        A malformed payload or a failed link only drops that one post; the rest
-        of the partition is still scored. Entries are ``None`` when a post could
-        not be analyzed.
+        For multi-brand posts, each linked brand's ``[E] ... [/E]`` target text
+        is classified independently in the same batched ONNX call so brands in
+        the same post receive target-dependent sentiment, aspects, topics and CRS.
         """
         results: List[Optional[ScoredPost]] = [None] * len(payloads)
         prepared: List[tuple[int, Dict[str, Any], Dict[str, Any]]] = []
@@ -292,19 +468,90 @@ class PostAnalyzer:
                 [linked for _, _, linked in prepared]
             )
 
-        classifications = self.classifier.classify(
-            [linked["text"] for _, _, linked in prepared],
+        # Flatten all target contexts (1 per linked brand, or 1 raw text if unlinked)
+        # so the entire micro-batch executes in a single ONNX classify() call.
+        flat_texts: List[str] = []
+        # Map each prepared post -> list of (brand_id | None, role, target_text, is_multi, canonical, flat_idx)
+        post_slots: List[List[Tuple[Optional[str], str, str, bool, str, int]]] = []
+        for _, _, linked in prepared:
+            target_specs = self._extract_target_specs(linked)
+            slots: List[Tuple[Optional[str], str, str, bool, str, int]] = []
+            if target_specs:
+                for bid, role, target_text, is_multi, canonical in target_specs:
+                    context_text = TargetSentimentFormatter.extract_entity_context(
+                        target_text, is_multi_brand=is_multi
+                    )
+                    slots.append((bid, role, target_text, is_multi, canonical, len(flat_texts)))
+                    flat_texts.append(context_text)
+            else:
+                raw_text = str(linked.get("text") or "")
+                slots.append((None, "primary", raw_text, False, "", len(flat_texts)))
+                flat_texts.append(raw_text)
+            post_slots.append(slots)
+
+        flat_classifications = self.classifier.classify(
+            flat_texts,
             batch_size=batch_size,
         )
-        for (index, decoded, linked), classification in zip(
-            prepared, classifications
-        ):
+
+        # Extract aspects per target slot and compute micro-batch TF-IDF topics.
+        flat_raw_texts: List[str] = []
+        flat_activated: List[List[ActivatedCrisis]] = []
+        flat_aspects: List[List[AspectMention]] = []
+        flat_excluded: List[List[str]] = []
+        for (_, _, linked), slots in zip(prepared, post_slots):
+            raw_text = str(linked.get("text") or "")
+            for bid, _, target_text, is_multi, canonical, flat_idx in slots:
+                cls_res = flat_classifications[flat_idx]
+                activated = activate_crisis_types(cls_res.crisis_probs, self.thresholds)
+                aspects = self.aspect_extractor.extract(
+                    raw_text,
+                    target_text=target_text if bid is not None else None,
+                    default_sentiment=cls_res.sentiment_label,
+                    scope_to_entity=is_multi,
+                )
+                flat_raw_texts.append(raw_text)
+                flat_activated.append(activated)
+                flat_aspects.append(aspects)
+                flat_excluded.append([t for t in (bid, canonical) if t])
+
+        flat_topics = self.topic_extractor.extract_batch(
+            flat_raw_texts,
+            activated_crises_list=flat_activated,
+            aspects_list=flat_aspects,
+            excluded_terms_list=flat_excluded,
+        )
+
+        for (index, decoded, linked), slots in zip(prepared, post_slots):
             try:
                 pid = str(decoded.get("post_id") or "")
+                brand_cls: Dict[str, ClassificationResult] = {}
+                brand_targets: Dict[str, str] = {}
+                brand_aspects: Dict[str, List[AspectMention]] = {}
+                brand_topics: Dict[str, List[TopicItem]] = {}
+
+                primary_idx: Optional[int] = None
+                for bid, role, target_text, _, _, flat_idx in slots:
+                    if bid is not None:
+                        brand_cls[bid] = flat_classifications[flat_idx]
+                        brand_targets[bid] = target_text
+                        brand_aspects[bid] = flat_aspects[flat_idx]
+                        brand_topics[bid] = flat_topics[flat_idx]
+                    if role == "primary" and primary_idx is None:
+                        primary_idx = flat_idx
+                if primary_idx is None:
+                    primary_idx = slots[0][5]
+
                 results[index] = self._score(
                     decoded,
                     linked,
-                    classification,
+                    flat_classifications[primary_idx],
+                    brand_classifications=brand_cls or None,
+                    brand_target_texts=brand_targets or None,
+                    post_aspects=flat_aspects[primary_idx],
+                    post_topics=flat_topics[primary_idx],
+                    brand_aspects_map=brand_aspects or None,
+                    brand_topics_map=brand_topics or None,
                     propagation=(
                         propagation_by_post.get(pid)
                         if propagation_by_post is not None

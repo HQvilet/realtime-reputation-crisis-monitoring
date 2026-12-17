@@ -142,7 +142,10 @@ class MultilingualEntityLinker:
 
         # 4. Target-dependent Sentiment Preparation
         target_records = self.target_formatter.prepare_records(
-            post_dict=post_dict, linked_entities=entities, include_review_queue=False
+            post_dict=post_dict,
+            linked_entities=entities,
+            include_review_queue=False,
+            display_text=display_text,
         )
 
         return EntityLinkingResult(

@@ -127,9 +127,11 @@ def _extract_top_crisis_and_posts(
             except json.JSONDecodeError:
                 ctypes = []
         for item in ctypes:
-            if isinstance(item, dict) and item.get("crisis_type"):
-                key = str(item["crisis_type"])
-                counts[key] = counts.get(key, 0) + 1
+            if isinstance(item, dict):
+                raw_key = item.get("type") or item.get("crisis_type")
+                if raw_key:
+                    key = str(raw_key)
+                    counts[key] = counts.get(key, 0) + 1
     top_crisis = max(counts.items(), key=lambda kv: kv[1])[0] if counts else "other"
     return top_crisis, top_post_ids
 
@@ -316,3 +318,83 @@ def process_brand_alerts(
 
     conn.commit()
     return dispatched
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def is_alert_stale(
+    last_activity: datetime, now: datetime, cooldown_minutes: int
+) -> bool:
+    """True when an open alert has seen no above-threshold activity for the cooldown."""
+    return _as_utc(now) - _as_utc(last_activity) >= timedelta(minutes=cooldown_minutes)
+
+
+def resolve_stale_alerts(
+    conn: Any,
+    *,
+    now: Optional[datetime] = None,
+    min_level: Optional[int] = None,
+    cooldown_minutes: Optional[int] = None,
+    window_size: str = "5m",
+) -> List[Dict[str, Any]]:
+    """Resolve open alerts whose brand has gone quiet.
+
+    ``process_brand_alerts`` only runs for brands that received new posts in the
+    current micro-batch, so once a crisis ends and traffic stops the alert would
+    stay open forever. This sweep uses *wall-clock* time and the last time a
+    ``brand_metrics`` row at/above ``min_level`` was written (``created_at`` is
+    the wall-clock insert time), so it is also safe while replaying old data.
+    """
+    effective_min_level = settings.alert_min_level if min_level is None else min_level
+    effective_cooldown = (
+        settings.alert_cooldown_minutes if cooldown_minutes is None else cooldown_minutes
+    )
+    current = _as_utc(now or datetime.now(timezone.utc))
+
+    from psycopg2.extras import RealDictCursor
+
+    resolved: List[Dict[str, Any]] = []
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(
+            """
+            SELECT a.alert_id, a.brand_id, a.level, a.bci,
+                   GREATEST(a.created_at, COALESCE(m.last_ts, a.created_at)) AS last_activity
+            FROM alerts a
+            LEFT JOIN LATERAL (
+                SELECT MAX(bm.created_at) AS last_ts
+                FROM brand_metrics bm
+                WHERE bm.brand_id = a.brand_id
+                  AND bm.window_size = %s
+                  AND bm.level >= %s
+            ) m ON TRUE
+            WHERE a.status = 'open';
+            """,
+            (window_size, effective_min_level),
+        )
+        for row in cur.fetchall():
+            if not is_alert_stale(row["last_activity"], current, effective_cooldown):
+                continue
+            cur.execute(
+                "UPDATE alerts SET status = 'resolved' WHERE alert_id = %s AND status = 'open';",
+                (str(row["alert_id"]),),
+            )
+            if cur.rowcount:
+                resolved.append(
+                    {
+                        "action": "resolve",
+                        "alert_id": str(row["alert_id"]),
+                        "brand_id": str(row["brand_id"]),
+                        "level": int(row["level"]),
+                        "bci": float(row["bci"]),
+                        "summary": (
+                            f"No BCI level >= {effective_min_level} for "
+                            f">= {effective_cooldown}m (sweeper)"
+                        ),
+                    }
+                )
+    conn.commit()
+    return resolved

@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS posts_scored (
     disgust_prob REAL DEFAULT 0.0,
     sentiment_label VARCHAR(32) DEFAULT 'neutral', -- 'negative' | 'neutral' | 'positive'
     topics JSONB DEFAULT '[]'::jsonb,
+    aspects JSONB NOT NULL DEFAULT '[]'::jsonb,
     crisis_type JSONB DEFAULT '[]'::jsonb,
     severity_topic REAL NOT NULL DEFAULT 0.0,
     spam_prob REAL DEFAULT 0.0,
@@ -159,6 +160,21 @@ CREATE TABLE IF NOT EXISTS alerts (
 
 CREATE INDEX IF NOT EXISTS idx_alerts_brand_status ON alerts (brand_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_alerts_open ON alerts (status, created_at DESC) WHERE status = 'open';
+
+-- ============================================================================
+-- 6b. FAILED POSTS (quarantine for rows Postgres rejects, e.g. FK/type errors)
+-- Keeps one unwritable post from blocking the whole streaming micro-batch.
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS failed_posts (
+    failed_id BIGSERIAL PRIMARY KEY,
+    post_id TEXT,
+    error TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    failed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    reprocessed BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE INDEX IF NOT EXISTS idx_failed_posts_failed_at ON failed_posts (failed_at DESC);
 
 -- ============================================================================
 -- 7. ADAPTIVE TIMESCALEDB SETUP (Hypertables, Compression & Retention)

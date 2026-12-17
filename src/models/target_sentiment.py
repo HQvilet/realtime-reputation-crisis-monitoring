@@ -5,10 +5,17 @@ and multi-record entity formatting for competitive reputation analysis.
 from __future__ import annotations
 
 import collections
+import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from src.models.entity_disambiguation import DisambiguatedEntity, LinkingStatus
+
+_ENTITY_MARKER_RE = re.compile(r"\[E\]\s*(.*?)\s*\[/E\]")
+_SEGMENT_SPLIT_RE = re.compile(
+    r"(?:[.!?;\n]+|,\s*(?:trong khi|còn|nhưng|tuy nhiên|ngược lại|trái lại|whereas|while|however|but)\b)",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -72,19 +79,52 @@ class TargetSentimentFormatter:
 
         return roles
 
+    @staticmethod
+    def _resolve_spans_in_text(
+        text: str, target_brand_id: str, entities: List[DisambiguatedEntity]
+    ) -> List[Tuple[int, int]]:
+        """Resolve entity spans safely against ``text``.
+
+        Upstream tiers compute offsets on ``lower_text`` (Tier 2/3) or
+        ``display_text`` (Tier 4), which can shift relative to raw text when
+        URLs, hashtags, newlines, or teencode are normalized. Verify each span
+        against ``matched_mention`` first and re-anchor via word-boundary regex
+        when offsets no longer align.
+        """
+        resolved: List[Tuple[int, int]] = []
+        text_len = len(text)
+        for ent in entities:
+            if ent.brand_id != target_brand_id or ent.span == (0, 0):
+                continue
+            start, end = ent.span
+            mention = (ent.matched_mention or "").strip()
+            if (
+                0 <= start < end <= text_len
+                and (not mention or text[start:end].lower() == mention.lower())
+            ):
+                resolved.append((start, end))
+                continue
+            if mention:
+                pattern = re.compile(
+                    rf"(?<!\w){re.escape(mention)}(?!\w)", re.IGNORECASE
+                )
+                matches = [(m.start(), m.end()) for m in pattern.finditer(text)]
+                if matches:
+                    # Prefer the occurrence closest to the original offset.
+                    closest = min(matches, key=lambda span: abs(span[0] - start))
+                    resolved.append(closest)
+        return resolved
+
     def format_target_text(
         self, text: str, target_brand_id: str, entities: List[DisambiguatedEntity]
     ) -> str:
         """Enclose occurrences of target_brand_id with [E] ... [/E].
 
         If the post only mentions one brand, wraps that brand or leaves clean.
-        For multi-brand posts, wrapping isolates the entity for the XLM-RoBERTa encoder.
+        For multi-brand posts, wrapping isolates the entity for downstream
+        context scoping and auditability.
         """
-        # Collect valid spans for target_brand_id
-        target_spans: List[Tuple[int, int]] = []
-        for ent in entities:
-            if ent.brand_id == target_brand_id and ent.span != (0, 0):
-                target_spans.append(ent.span)
+        target_spans = self._resolve_spans_in_text(text, target_brand_id, entities)
 
         if not target_spans:
             # If matched via metadata without text span, prepend entity context
@@ -110,14 +150,38 @@ class TargetSentimentFormatter:
 
         return marked_text
 
+    @staticmethod
+    def extract_entity_context(
+        target_text: str, *, is_multi_brand: bool = False
+    ) -> str:
+        """Return classifier-ready text with ``[E] ... [/E]`` markers stripped.
+
+        Because the Phase-B XLM-RoBERTa model was not trained with ``[E]``
+        special tokens, stripping markers avoids tokenizing literal brackets.
+        For multi-brand posts, keeps only the sentence/clause segments that
+        mention the marked target brand so each brand is scored on its own
+        context instead of receiving identical predictions.
+        """
+        if not target_text:
+            return ""
+        if is_multi_brand and "[E]" in target_text:
+            segments = [seg.strip() for seg in _SEGMENT_SPLIT_RE.split(target_text) if seg.strip()]
+            focused = [seg for seg in segments if "[E]" in seg]
+            if focused:
+                cleaned = " ".join(_ENTITY_MARKER_RE.sub(r"\1", seg) for seg in focused)
+                return re.sub(r"\s+", " ", cleaned).strip()
+        cleaned = _ENTITY_MARKER_RE.sub(r"\1", target_text)
+        return re.sub(r"\s+", " ", cleaned).strip()
+
     def prepare_records(
         self,
         post_dict: Dict[str, Any],
         linked_entities: List[DisambiguatedEntity],
         include_review_queue: bool = False,
+        display_text: Optional[str] = None,
     ) -> List[TargetDependentRecord]:
         """Convert a single post into separate target records (1 per linked brand)."""
-        raw_text = post_dict.get("text", "")
+        base_text = display_text if display_text is not None else str(post_dict.get("text", ""))
 
         # Filter by status
         valid_statuses = {LinkingStatus.AUTO_LINKED}
@@ -138,7 +202,7 @@ class TargetSentimentFormatter:
         records: List[TargetDependentRecord] = []
         for brand_ent in unique_brands:
             bid = brand_ent.brand_id
-            target_text = self.format_target_text(raw_text, bid, active_entities)
+            target_text = self.format_target_text(base_text, bid, active_entities)
             # Take max confidence among all mentions of this brand
             brand_conf = max(e.link_confidence for e in active_entities if e.brand_id == bid)
 
