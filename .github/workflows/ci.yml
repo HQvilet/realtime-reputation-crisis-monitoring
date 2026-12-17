@@ -21,7 +21,5 @@ jobs:
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.6,<3"
           pip install -r requirements.txt
-      - name: Check Grafana dashboard JSON
-        run: python scripts/build_grafana_dashboard.py --check
       - name: Run unit tests
         run: python -m pytest tests/unit -q

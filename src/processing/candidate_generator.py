@@ -204,11 +204,12 @@ class CandidateGenerator:
         return True
 
     def generate_tier1_metadata(self, post_dict: Dict[str, Any]) -> List[CandidateMention]:
-        """Tier 1: Metadata matching (URL, brand_query, author_name)."""
+        """Tier 1: Metadata matching (URL domain)."""
         candidates: List[CandidateMention] = []
 
-        brand_query = str(post_dict.get("brand_query", "")).lower()
         url = str(post_dict.get("url", "")).lower()
+        if not url:
+            return candidates
 
         for brand in self.registry.all_brands():
             # Check domain in URL
@@ -226,20 +227,6 @@ class CandidateGenerator:
                         )
                     )
                     break
-
-            # Check query string
-            if brand.canonical_name.lower() in brand_query:
-                candidates.append(
-                    CandidateMention(
-                        brand_id=brand.brand_id,
-                        matched_text=brand.canonical_name,
-                        span=(0, 0),
-                        tier="metadata",
-                        pattern_type="query",
-                        similarity=1.0,
-                        is_ambiguous=False,
-                    )
-                )
 
         return candidates
 
@@ -478,7 +465,7 @@ class CandidateGenerator:
         lower_text:
             Lowercased, normalized text — used by Tier 2 and Tier 3.
         post_dict:
-            Optional raw post metadata dict (URL, brand_query, etc.) for Tier 1.
+            Optional raw post metadata dict (URL) for Tier 1 domain matching.
         """
         post_dict = post_dict or {}
 

@@ -6,7 +6,7 @@ Kafka UI is available at `http://localhost:8080`. It connects to Kafka over the 
 
 The ingestion service publishes UTF-8 JSON records to `raw_mentions` and malformed records to `dead_letter`. The Spark job also publishes crisis alert events (`create`, `escalate`, `resolve`) to `alerts`. In Docker Compose, `kafka-init` creates `raw_mentions`, `dead_letter`, and `alerts` before Spark starts. The documented retention defaults are 7 days for `raw_mentions`, 30 days for `alerts`, and 14 days for `dead_letter`; topic retention is configured on the Kafka broker, not by the Python producer.
 
-Run the service from the repository root with `python -m src.ingestion.service`. It reads `.env` and publishes with `post_id` as the Kafka key. If Kafka is unavailable, messages are persisted to the SQLite file at `INGESTION_SPOOL_PATH` and sent in order when connectivity returns.
+Run the service from the repository root with `python -m src.ingestion.service`. It reads `.env` and publishes with `post_id` as the Kafka key. If Kafka is unavailable, messages are persisted to the SQLite file at `INGESTION_SPOOL_PATH` and sent in order when connectivity returns. To also archive crawled records locally as daily JSONL files (`<source>_YYYY-MM-DD.jsonl`), set `INGESTION_ARCHIVE_DIR` (or pass `--archive-dir <path> --archive-mode normalized|raw`, or set `"archive_dir"` per source in `configs/ingestion_sources.json`).
 
 ## Configure sources
 
@@ -19,7 +19,6 @@ Edit `configs/ingestion_sources.json` (or set `INGESTION_SOURCES_FILE` in `.env`
     "type": "apify",
     "actor_id": "vendor/actor-name",
     "platform": "news",
-    "brand_query": "VinFast",
     "interval_seconds": 900,
     "wait_for_finish_seconds": 300,
     "actor_input": { "searchQuery": "VinFast" }

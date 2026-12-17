@@ -80,7 +80,7 @@ flowchart TD
     end
 
     subgraph SERVING["5. TẦNG TRỰC QUAN HÓA & CẢNH BÁO (Serving & Alerting)"]
-        G1["Grafana Dashboard<br/>(Realtime BCI Gauge, Time Series, High-risk Posts)"]
+        G1["Streamlit Dashboard<br/>(Realtime BCI, Time Series, High-risk Posts, Alert Feedback)"]
         W1["Alert Notification Webhook<br/>(Telegram, Slack, SMS, PagerDuty)"]
         LLM1["Offline LLM Enrichment<br/>(Tóm tắt nguyên nhân & gợi ý đối sách)"]
         HUMAN["Đội Ngũ Phản Ứng Khủng Hoảng / PR<br/>(Xác nhận / Phản hồi đúng sai)"]
@@ -119,7 +119,7 @@ sequenceDiagram
     participant ONNX as ONNX Runtime int8
     participant DB as TimescaleDB
     participant Alert as Kafka (alerts) / Webhook
-    participant Grafana as Grafana
+    participant Dashboard as Streamlit Dashboard
 
     Scraper->>Kafka: Đẩy bài viết thô (JSON schema chuẩn hóa)
     Kafka->>Spark: Đọc batch streaming (trigger = 15-30s)
@@ -137,7 +137,7 @@ sequenceDiagram
         Spark->>Alert: Đẩy sự kiện cảnh báo sang Kafka topic alerts
         Alert->>Alert: Bắn tin nhắn Slack / Telegram tức thì
     end
-    Grafana->>DB: Tự động refresh panel (mỗi 5s - 10s)
+    Dashboard->>DB: Truy vấn trực tiếp & tự động làm mới (tùy chọn 15s-60s)
 ```
 
 ### Chi tiết 6 giai đoạn xử lý:
@@ -169,7 +169,7 @@ sequenceDiagram
 6. **Giai đoạn 6 - Lưu trữ, Trực quan hóa & Cảnh báo (Storage & Alerting):**
    - Ghi dữ liệu đồng thời vào TimescaleDB (bảng Hypertables đã thiết lập chunking và compression).
    - Đẩy cảnh báo sang topic `alerts` nếu chỉ số đạt cấp độ 1 trở lên.
-   - Grafana truy vấn trực tiếp TimescaleDB để hiển thị đồng hồ đo $BCI$, biểu đồ nhiệt, danh sách bài nguy hiểm và bảng quản lý cảnh báo.
+   - Streamlit Dashboard truy vấn trực tiếp TimescaleDB để hiển thị chỉ số $BCI$, biểu đồ diễn biến, danh sách bài nguy hiểm và quản lý/phản hồi cảnh báo.
 
 ---
 
@@ -210,5 +210,5 @@ Hệ thống được đóng gói sẵn sàng cho việc triển khai linh hoạ
 
 - **Kafka Broker (KRaft Mode):** Cấu hình chuẩn trong `docker-compose.yml` (`confluentinc/cp-kafka:7.5.0` ở chế độ KRaft không dùng ZooKeeper), kèm service `kafka-init` khởi tạo sẵn `raw_mentions`, `dead_letter`, `alerts` và `kafka-ui`.
 - **TimescaleDB (PostgreSQL 15):** Khởi tạo schema tự động qua các kịch bản SQL trong `configs/postgres/` (`01_init_schema.sql` .. `04_text_analysis.sql`).
-- **Grafana Server:** Đi kèm sẵn datasource kết nối PostgreSQL, tự động nạp bảng điều khiển qua provisioning (`configs/grafana/dashboards/reputation-overview.json`).
+- **Streamlit Dashboard:** Chạy container `streamlit` (`Dockerfile.streamlit`, cổng `8501`) kết nối trực tiếp PostgreSQL/TimescaleDB để trực quan hóa và ghi nhận phản hồi cảnh báo.
 - **PySpark Streaming Job:** Chạy container `spark` (`Dockerfile.spark`) hoặc tiến trình Python đọc cấu hình từ `.env`.

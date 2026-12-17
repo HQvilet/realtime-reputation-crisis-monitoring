@@ -122,23 +122,18 @@ services:
       - ./models:/app/models:ro
     restart: unless-stopped
 
-  grafana:
-    image: grafana/grafana:11.6.0
+  streamlit:
+    build:
+      context: .
+      dockerfile: Dockerfile.streamlit
     ports:
-      - "3000:3000"
+      - "${STREAMLIT_PORT:-8501}:8501"
     environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/reputation-overview.json
-      # Consumed by configs/grafana/provisioning/datasources/timescaledb.yml
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-brand_monitor}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -149,4 +144,3 @@ volumes:
   pgdata:
   spark_checkpoints:
   hf_cache:
-  grafana_data:

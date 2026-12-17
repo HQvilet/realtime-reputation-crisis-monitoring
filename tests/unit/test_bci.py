@@ -67,3 +67,17 @@ def test_compute_bci_maximal_spike_reaches_100():
     assert res.bci == pytest.approx(100.0)
     assert res.level == 4
     assert res.is_anomaly is True
+
+
+def test_single_isolated_negative_post_stays_normal_with_laplace_smoothing():
+    res = compute_bci(
+        volume=1,
+        neg_share=1.0,
+        n_high=0,
+        max_crs=45.0,
+        unique_authors=1,
+        platform_count=1,
+    )
+    assert res.bci < 25.0
+    assert res.level == 0
+    assert res.is_anomaly is False

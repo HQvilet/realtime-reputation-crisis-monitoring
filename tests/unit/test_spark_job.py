@@ -18,7 +18,6 @@ def valid_message():
         "platform": "news",
         "url": "https://example.test/article",
         "text": "VinFast công bố sản phẩm mới",
-        "brand_query": "VinFast",
         "created_at": "2026-11-29T14:30:00Z",
         "scraped_at": "2026-11-29T14:32:15Z",
         "source": {"adapter": "test", "record_id": "123"},

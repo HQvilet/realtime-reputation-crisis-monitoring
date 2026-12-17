@@ -10,24 +10,24 @@ Dự án xây dựng nền tảng giám sát danh tiếng và phát hiện khủ
 - Phát hiện bất thường theo cửa sổ trượt thời gian và kích hoạt cảnh báo
 
 ## Kiến trúc hệ thống
-Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Structured Streaming (Entity Linking + MinHash/LSH Dedup + Phase-B XLM-RoBERTa ONNX + Snapshot Propagation/CRS + BCI Windows + Alerts) → PostgreSQL/TimescaleDB & Kafka (`alerts`) / Webhook → Grafana
+Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Structured Streaming (Entity Linking + MinHash/LSH Dedup + Phase-B XLM-RoBERTa ONNX + Snapshot Propagation/CRS + BCI Windows + Alerts) → PostgreSQL/TimescaleDB & Kafka (`alerts`) / Webhook → Streamlit Dashboard
 
 ## Cấu trúc dự án
 - `docs/`: tài liệu kiến trúc, ghi chú nghiên cứu và hướng dẫn vận hành
-- `src/`: mã nguồn các module nghiệp vụ (`ingestion`, `processing`, `models`, `scoring`, `streaming`, `storage`, `alerts`, `config`)
-- `configs/`: cấu hình cho Kafka, Spark, PostgreSQL, Grafana và nguồn thu thập (`ingestion_sources.json`)
+- `src/`: mã nguồn các module nghiệp vụ (`ingestion`, `processing`, `models`, `scoring`, `streaming`, `storage`, `alerts`, `dashboard`, `config`)
+- `configs/`: cấu hình cho Kafka, Spark, PostgreSQL và nguồn thu thập (`ingestion_sources.json`)
 - `data/`: dữ liệu thô, dữ liệu đã xử lý và các file mẫu
 - `notebooks/`: phân tích khám phá, thu thập dữ liệu mẫu và huấn luyện mô hình
-- `scripts/`: script khởi tạo CSDL, sinh dashboard Grafana và triển khai
+- `scripts/`: script khởi tạo CSDL, demo và triển khai
 - `tests/`: unit test và integration test
 
 ## Hướng dẫn chạy nhanh
 1. Khởi tạo môi trường Python và cài đặt thư viện (`pip install -r requirements.txt`)
 2. Tạo file `.env` từ `.env.example`
-3. Chạy `docker compose up --build -d` để khởi động Kafka, PostgreSQL/TimescaleDB, Grafana và luồng xử lý Spark
+3. Chạy `docker compose up --build -d` để khởi động Kafka, PostgreSQL/TimescaleDB, Streamlit Dashboard và luồng xử lý Spark
 4. Cấu hình các nguồn thu thập trong `configs/ingestion_sources.json` (hoặc trỏ `INGESTION_SOURCES_FILE` tới file JSON khác; xem mẫu tại `configs/ingestion_sources.example.json`) và điền `APIFY_API_TOKEN` / `APIFY_API_TOKENS` trong `.env` nếu sử dụng nguồn Apify
 5. Chạy `python -m src.ingestion.service` để thu thập dữ liệu từ các adapter đã cấu hình và đẩy lên Kafka; theo dõi log Spark bằng `docker compose logs -f spark`
-6. Mở Grafana tại http://localhost:3000 (mặc định `admin` / `admin`) — datasource TimescaleDB và dashboard `Reputation & Crisis Monitoring` được tự động nạp sẵn
+6. Mở Streamlit Dashboard tại http://localhost:8501 (hoặc chạy cục bộ bằng `streamlit run src/dashboard/app.py`) — giao diện kết nối trực tiếp tới PostgreSQL/TimescaleDB để hiển thị KPI, BCI, CRS, danh sách bài rủi ro cao và quản lý cảnh báo
 
 Để chạy pipeline phân tích độc lập không cần Kafka/Spark/PostgreSQL (entity linking + bộ phân loại ONNX + tính CRS):
 
@@ -65,18 +65,21 @@ $env:NER_ENABLED="false"; docker compose up -d spark
 
 Toàn bộ biến môi trường và việc nạp file `.env` được tập trung tại `src/config/settings.py`; các module trong ứng dụng sử dụng đối tượng `settings` dùng chung thay vì đọc trực tiếp từ môi trường tiến trình.
 
-Các cấu hình phân tích và cảnh báo chính: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`, `INGESTION_SOURCES_FILE`.
+Các cấu hình phân tích và cảnh báo chính: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`, `INGESTION_SOURCES_FILE`, `INGESTION_ARCHIVE_DIR`, `INGESTION_ARCHIVE_MODE`.
 
-## Dashboard Grafana
+## Dashboard Streamlit
 
-Grafana không có runtime Python, vì vậy định nghĩa dashboard được viết bằng Python và xuất ra JSON để Grafana tự động nạp qua cơ chế file provisioning. File nguồn chuẩn là `scripts/build_grafana_dashboard.py`; sau khi chỉnh sửa, chạy lệnh sau để cập nhật lại JSON:
+Giao diện giám sát thời gian thực được xây dựng hoàn toàn bằng Python với **Streamlit + Plotly** tại `src/dashboard/app.py` (tầng truy vấn SQL tách riêng tại `src/dashboard/queries.py`), chạy trong container `streamlit` (cổng `8501`) hoặc trực tiếp trên máy local:
 
 ```powershell
-python scripts/build_grafana_dashboard.py            # ghi ra configs/grafana/dashboards/reputation-overview.json
-python scripts/build_grafana_dashboard.py --check    # kiểm tra JSON có bị cũ so với script hay không (dùng cho CI)
+streamlit run src/dashboard/app.py --server.port 8501
 ```
 
-Xem chi tiết danh sách panel, cấu hình datasource và xử lý sự cố tại `configs/grafana/README.md`.
+Các tính năng chính trên Dashboard:
+- Bộ lọc theo **Thương hiệu**, **Khoảng thời gian**, **Cửa sổ BCI** (`5m`/`15m`/`60m`/`24h`), ngưỡng CRS và chế độ tự động làm mới.
+- Thẻ KPI tổng quan: tổng bài đã chấm điểm, bài rủi ro cao (`CRS ≥ 70`), CRS trung bình, tỷ lệ tiêu cực, BCI hiện tại, số cảnh báo mở và độ trễ pipeline p95.
+- Biểu đồ diễn biến BCI theo thương hiệu, khối lượng & tỷ lệ tiêu cực, CRS theo thương hiệu, phân bố nhóm khủng hoảng và phân bố sắc thái.
+- Bảng bài viết rủi ro cao kèm link bấm trực tiếp, cùng biểu mẫu **Human-in-the-Loop** cho phép chuyên viên cập nhật trạng thái (`acknowledged` / `investigating` / `resolved` / `false_alarm`) và phản hồi độ chính xác trực tiếp vào bảng `alerts`.
 
 ## Ghi chú vận hành
 - **Ingestion service** hỗ trợ chạy định kỳ Apify Actor (có xoay vòng nhiều token qua `APIFY_API_TOKENS`), thu thập Reddit công khai qua `.json` có fallback tự động sang Arctic Shift (`type: "reddit"`), tự sinh truy vấn động từ bảng PostgreSQL `brand_registry` (`use_brand_registry: true`) và đọc file JSONL từ crawler bên ngoài. Bản ghi lỗi được đẩy sang Kafka topic `dead_letter`, còn khi Kafka broker gián đoạn, message sẽ được lưu tạm an toàn vào SQLite spool cục bộ và tự gửi lại khi kết nối phục hồi.

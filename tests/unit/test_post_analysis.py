@@ -71,7 +71,6 @@ def payload(**overrides):
         "likes": 100,
         "comments": 20,
         "shares": 10,
-        "brand_query": "VinFast",
     }
     base.update(overrides)
     return base

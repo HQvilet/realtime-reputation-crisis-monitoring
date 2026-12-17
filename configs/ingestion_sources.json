@@ -1,10 +1,22 @@
 [
   {
-    "name": "news-jsonl-test",
-    "type": "jsonl",
-    "path": "data/samples/news_ingestion_test.jsonl",
-    "platform": "news",
-    "interval_seconds": 3600,
-    "enabled": true
+    "name": "facebook-brand-search",
+    "type": "apify",
+    "actor_id": "apify/facebook-search-scraper",
+    "platform": "facebook",
+    "use_brand_registry": true,
+    "query_mode": "brand_name",
+    "max_brand_queries": 0,
+    "interval_seconds": 0,
+    "enabled": true,
+    "archive_dir": "data/raw/archive",
+    "archive_mode": "normalized",
+    "split_queries": true,
+    "actor_input": {
+      "categories": [],
+      "searchType": "posts",
+      "locations": ["Vietnam"],
+      "resultsLimit": 5
+    }
   }
 ]

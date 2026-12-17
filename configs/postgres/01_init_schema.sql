@@ -47,7 +47,6 @@ CREATE TABLE IF NOT EXISTS raw_posts (
     author_id VARCHAR(128),
     author_name VARCHAR(256),
     lang VARCHAR(10) DEFAULT 'vi',
-    brand_query TEXT,
     created_at TIMESTAMPTZ NOT NULL,
     scraped_at TIMESTAMPTZ NOT NULL,
     is_truncated BOOLEAN DEFAULT FALSE
@@ -89,7 +88,7 @@ CREATE TABLE IF NOT EXISTS posts_scored (
     PRIMARY KEY (post_id, brand_id, created_at)
 );
 
--- Indexes optimized for Grafana dashboards & real-time streaming queries
+-- Indexes optimized for Streamlit dashboard & real-time streaming queries
 CREATE INDEX IF NOT EXISTS idx_posts_scored_brand_crs ON posts_scored (brand_id, crs DESC, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_scored_brand_time ON posts_scored (brand_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_scored_high_risk ON posts_scored (brand_id, created_at DESC) WHERE crs >= 70.0;

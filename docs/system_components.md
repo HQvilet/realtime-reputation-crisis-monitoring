@@ -52,7 +52,7 @@ flowchart TD
     end
 
     subgraph C7["7. Serving & Alerting"]
-        M22["Grafana Realtime Dashboard"]
+        M22["Streamlit Realtime Dashboard"]
         M23["Notification Dispatcher"]
     end
 
@@ -107,7 +107,7 @@ flowchart TD
 
 #### b. Bộ Sinh Ứng Viên 4 Tầng (`CandidateGenerator`)
 Sinh danh sách ứng viên thương hiệu theo mô hình phân tầng hình phễu:
-1. **Tier 1 - Metadata Matching:** Khớp trực tiếp qua trường `brand_query` hoặc Domain URL từ crawler. Độ tin cậy tiên nghiệm: $0.98 - 1.0$.
+1. **Tier 1 - Metadata Matching:** Khớp trực tiếp qua tên miền URL (`domains`) của thương hiệu. Độ tin cậy tiên nghiệm: $1.0$.
 2. **Tier 2 - Exact Matching (Aho-Corasick):** Sử dụng máy tự động Aho-Corasick quét đồng thời hàng nghìn biến thể tên thương hiệu, tên sản phẩm có dấu và không dấu trong thời gian $O(N)$ tuyến tính theo độ dài bài viết.
 3. **Tier 3 - Fuzzy Matching (Levenshtein / RapidFuzz):** Bắt các lỗi gõ sai bàn phím telex (ví dụ: *vinfat*, *vinphat*, *shoppee*, *lazada express*).
 4. **Tier 4 - Heuristic / NER:** Nhận diện thực thể có tiền tố tổ chức (*hãng*, *công ty*, *sàn*, *ứng dụng*).
@@ -202,7 +202,7 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
 ### 2.6. Thành Phần 6: Lớp Lưu Trữ & Quản Lý Dữ Liệu (Storage Layer)
 - **Hạ tầng:** TimescaleDB kết hợp PostgreSQL 15+.
 - **Đặc tính kỹ thuật:**
-  - **Hypertables:** Tự động chia nhỏ bảng `posts_scored` và `engagement_snapshots` thành các chunk 1 ngày; bảng `brand_metrics` thành chunk 7 ngày. Giúp thao tác chèn (Write) và truy vấn phạm vi thời gian (Time-range Query) của Grafana luôn duy trì tốc độ cao ngay cả khi dữ liệu lên tới hàng chục triệu bản ghi.
+  - **Hypertables:** Tự động chia nhỏ bảng `posts_scored` và `engagement_snapshots` thành các chunk 1 ngày; bảng `brand_metrics` thành chunk 7 ngày. Giúp thao tác chèn (Write) và truy vấn phạm vi thời gian (Time-range Query) của Streamlit Dashboard luôn duy trì tốc độ cao ngay cả khi dữ liệu lên tới hàng chục triệu bản ghi.
   - **Compression Policy:** Sau 7 ngày, các chunk của `posts_scored` được nén theo cột phân đoạn `brand_id`, giảm tiêu thụ dung lượng đĩa cứng.
   - **Data Access Objects (DAO):** Module cung cấp các lớp truy xuất dữ liệu an toàn, chống SQL Injection:
     - `BrandRegistryRepository`: Quản lý danh mục thương hiệu và từ khóa.
@@ -214,7 +214,7 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
 ---
 
 ### 2.7. Thành Phần 7: Lớp Trực Quan Hóa & Cảnh Báo (Serving & Alerting Layer)
-- **Trực quan hóa trên Grafana:**
+- **Trực quan hóa trên Streamlit Dashboard (`src/dashboard/app.py`):**
   1. **Đồng hồ đo BCI hiện tại (Gauge Panel):** Hiển thị trực quan chỉ số nguy cơ của thương hiệu theo mã màu tương ứng 5 cấp độ (Xanh lá $0 - 24$, Vàng $25 - 49$, Cam $50 - 69$, Đỏ $70 - 84$, Tím $85 - 100$).
   2. **Biểu đồ chuỗi thời gian BCI (Time Series):** Thể hiện đà leo thang hoặc hạ nhiệt của cuộc khủng hoảng trong 24 giờ qua kèm các đường ngưỡng cảnh báo.
   3. **Biểu đồ hai trục Khối lượng & Tỷ lệ tiêu cực:** Phân biệt rõ sự kiện tăng thảo luận tự nhiên (ví dụ khuyến mãi) với đợt bùng phát khủng hoảng tiêu cực.
@@ -232,4 +232,4 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
   - LLM chỉ được chạy ngoại tuyến (Batch Offline) trong các trường hợp:
     1. **Tự động tóm tắt nguyên nhân:** Định kỳ mỗi 15 phút, tiến trình nền đọc các cảnh báo mới phát sinh trong bảng `alerts`, nạp các bài viết có $CRS$ cao nhất cho LLM để tạo ra bản tóm tắt ngắn gọn (3 - 5 câu) về nguyên nhân cốt lõi và đề xuất hành động cho ban lãnh đạo.
     2. **Khám phá chủ đề mới:** Phát hiện các từ lóng hoặc cách gọi châm biếm mới của cộng đồng mạng đối với thương hiệu để tự động đề xuất bổ sung vào `brand_registry`.
-    3. **Human-in-the-Loop Feedback:** Khi chuyên viên trực đánh giá cờ `feedback_correct = False` (báo động giả) trên Grafana, các mẫu này được tự động gắn nhãn lưu trữ để đưa vào đợt huấn luyện lại (Retraining) mô hình XLM-RoBERTa hàng tháng.
+    3. **Human-in-the-Loop Feedback:** Khi chuyên viên trực đánh giá cờ `feedback_correct = False` (báo động giả) trên Streamlit Dashboard, các mẫu này được tự động gắn nhãn lưu trữ để đưa vào đợt huấn luyện lại (Retraining) mô hình XLM-RoBERTa hàng tháng.

@@ -62,9 +62,8 @@ def test_metadata_extraction(generator):
     }
     cands = generator.generate_tier1_metadata(post)
     brands = {c.brand_id for c in cands}
-    assert "shopee" in brands
-    assert "vinfast" in brands
-    assert "grab" in brands
+    # Tier 1 only matches URL domains; brand_query is ignored completely.
+    assert brands == {"shopee"}
 
 
 def test_exact_matching_with_boundary(generator):
@@ -106,7 +105,6 @@ def test_tier1_disabled_skips_metadata_linking():
     gen_no_t1 = CandidateGenerator(registry, use_ner=False, enable_tier1=False)
     post = {
         "url": "https://shopee.vn/product/123",
-        "brand_query": "VinFast",
     }
     text = "Travelling to HCM w/ a school group"
     cands = gen_no_t1.generate_candidates(text, text.lower(), post)

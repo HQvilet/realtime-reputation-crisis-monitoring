@@ -1,2 +1,0 @@
-# Keeps the optional provisioning directory present so Grafana does not log a
-# "no such file or directory" error on startup.

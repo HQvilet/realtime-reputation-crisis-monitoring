@@ -8,7 +8,7 @@ from src.models.target_sentiment import TargetSentimentFormatter
 
 def test_single_brand_record():
     formatter = TargetSentimentFormatter()
-    post = {"text": "Dịch vụ Shopee giao hàng rất tốt", "brand_query": "Shopee"}
+    post = {"text": "Dịch vụ Shopee giao hàng rất tốt"}
     entities = [
         DisambiguatedEntity(
             brand_id="shopee",
@@ -33,7 +33,7 @@ def test_single_brand_record():
 def test_multi_brand_target_separation():
     formatter = TargetSentimentFormatter()
     raw_text = "Shopee hỗ trợ tốt hơn Lazada nhiều"
-    post = {"text": raw_text, "brand_query": "Shopee"}
+    post = {"text": raw_text}
 
     entities = [
         DisambiguatedEntity(
@@ -65,7 +65,7 @@ def test_multi_brand_target_separation():
     shopee_rec = next(r for r in records if r.brand_id == "shopee")
     lazada_rec = next(r for r in records if r.brand_id == "lazada")
 
-    assert shopee_rec.role == "primary"  # supported by brand_query
+    assert shopee_rec.role == "primary"  # appears first in text
     assert lazada_rec.role == "competitor"
 
     assert "[E] Shopee [/E]" in shopee_rec.target_text

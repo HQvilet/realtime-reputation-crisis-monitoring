@@ -37,7 +37,7 @@ class TargetSentimentFormatter:
         """Assign primary / secondary / competitor roles across linked brands.
 
         The primary brand is determined by:
-        1. Explicit hint (e.g. from brand_query or URL metadata) if present.
+        1. Explicit hint (if provided by caller).
         2. Highest mention frequency in text.
         3. First appearing brand in the text.
         """
@@ -133,15 +133,7 @@ class TargetSentimentFormatter:
         all_brand_ids = [b.brand_id for b in unique_brands]
         is_multi_brand = len(all_brand_ids) > 1
 
-        # Detect primary hint
-        brand_query = str(post_dict.get("brand_query", "")).lower()
-        hint = None
-        for b in unique_brands:
-            if b.canonical_name.lower() in brand_query:
-                hint = b.brand_id
-                break
-
-        roles = self.assign_roles(active_entities, primary_brand_hint=hint)
+        roles = self.assign_roles(active_entities)
 
         records: List[TargetDependentRecord] = []
         for brand_ent in unique_brands:

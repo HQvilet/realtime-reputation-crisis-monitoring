@@ -37,7 +37,6 @@ def main():
     for idx, (post, res) in enumerate(zip(samples, results), 1):
         print(f"==================== BÀI VIẾT #{idx} ====================")
         print(f"Tiêu đề / Text: {post.get('text')}")
-        print(f"Brand Query   : {post.get('brand_query')}")
         print(f"URL           : {post.get('url')[:60]}...")
         print(f"Có thương hiệu: {res.has_brands} | Đa thương hiệu: {res.is_multi_brand}")
         
