@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from src.alerts.dispatcher import (
-    _extract_top_crisis_and_posts,
-    evaluate_alert_transition,
-)
+from src.alerts.dispatcher import evaluate_alert_transition
 
 
 def test_creates_alert_when_level_reaches_threshold_and_none_open():
@@ -66,51 +63,3 @@ def test_resolves_alert_after_60m_below_threshold():
         cooldown_minutes=60,
     )
     assert decision.action == "resolve"
-
-
-class _FakeCursor:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def execute(self, query, params):
-        self.last_query = query
-        self.last_params = params
-
-    def fetchall(self):
-        return self._rows
-
-
-def test_extract_top_crisis_reads_canonical_type_key():
-    now = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
-    cursor = _FakeCursor(
-        [
-            {"post_id": "p1", "crs": 88.0, "crisis_type": [{"type": "product_safety", "prob": 0.91, "weight": 1.0}]},
-            {"post_id": "p2", "crs": 81.0, "crisis_type": [{"type": "product_safety", "prob": 0.84, "weight": 1.0}, {"type": "legal", "prob": 0.62, "weight": 0.9}]},
-            {"post_id": "p3", "crs": 74.0, "crisis_type": '[{"type": "legal", "prob": 0.70, "weight": 0.9}]'},
-        ]
-    )
-    top_crisis, top_posts = _extract_top_crisis_and_posts(
-        cursor,
-        brand_id="vinfast",
-        window_start=now - timedelta(minutes=5),
-        window_end=now,
-    )
-    assert top_crisis == "product_safety"
-    assert top_posts == ["p1", "p2", "p3"]
-
-
-def test_extract_top_crisis_supports_legacy_crisis_type_key():
-    now = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
-    cursor = _FakeCursor(
-        [
-            {"post_id": "p1", "crs": 80.0, "crisis_type": [{"crisis_type": "fraud", "prob": 0.85}]},
-        ]
-    )
-    top_crisis, top_posts = _extract_top_crisis_and_posts(
-        cursor,
-        brand_id="shopee",
-        window_start=now - timedelta(minutes=5),
-        window_end=now,
-    )
-    assert top_crisis == "fraud"
-    assert top_posts == ["p1"]

@@ -43,19 +43,10 @@ def acceleration_norm_proxy(acceleration: float) -> float:
 
 
 def empirical_percentile(value: float, sorted_samples: Sequence[float]) -> float:
-    """Empirical CDF rank in [0, 1] against a sorted 14-day baseline.
-
-    A value of zero (or less) always maps to 0.0. Otherwise a baseline that is
-    mostly zeros (news posts without likes/shares) would give a post with no
-    engagement at all a high percentile, because ``bisect_right`` counts every
-    tied zero as "below" it.
-    """
+    """Empirical CDF rank in [0, 1] against a sorted 14-day baseline."""
     if not sorted_samples:
         return 0.0
-    numeric = float(value)
-    if numeric <= 0.0:
-        return 0.0
-    pos = bisect.bisect_right(sorted_samples, numeric)
+    pos = bisect.bisect_right(sorted_samples, float(value))
     return _clip(pos / len(sorted_samples))
 
 
@@ -176,51 +167,23 @@ def compute_propagation_metrics(
 
 
 def fetch_latest_snapshots(
-    conn: Any,
-    post_ids: Sequence[str],
-    *,
-    before: Optional[Mapping[str, datetime]] = None,
+    conn: Any, post_ids: Sequence[str]
 ) -> Dict[str, PriorSnapshot]:
-    """Fetch the latest ``engagement_snapshots`` row per post_id.
-
-    When ``before`` maps ``post_id -> scraped_at``, only snapshots strictly
-    older than that timestamp are considered. This keeps scoring deterministic
-    when a micro-batch is replayed after a partial failure: the snapshot written
-    by the first attempt must not be mistaken for the "previous" one.
-    """
+    """Fetch the latest ``engagement_snapshots`` row per post_id."""
     unique_ids = [pid for pid in dict.fromkeys(str(p) for p in post_ids) if pid]
     if not unique_ids:
         return {}
     with conn.cursor() as cur:
-        if before:
-            far_future = datetime(9999, 12, 31, tzinfo=timezone.utc)
-            cutoffs = [
-                _ensure_utc(before[pid]) if pid in before else far_future
-                for pid in unique_ids
-            ]
-            cur.execute(
-                """
-                SELECT DISTINCT ON (e.post_id)
-                    e.post_id, e.scraped_at, e.likes, e.comments, e.shares,
-                    COALESCE(e.velocity, 0.0)
-                FROM engagement_snapshots e
-                JOIN unnest(%s::text[], %s::timestamptz[]) AS q(post_id, before_ts)
-                  ON e.post_id = q.post_id AND e.scraped_at < q.before_ts
-                ORDER BY e.post_id, e.scraped_at DESC;
-                """,
-                (unique_ids, cutoffs),
-            )
-        else:
-            cur.execute(
-                """
-                SELECT DISTINCT ON (post_id)
-                    post_id, scraped_at, likes, comments, shares, COALESCE(velocity, 0.0)
-                FROM engagement_snapshots
-                WHERE post_id = ANY(%s)
-                ORDER BY post_id, scraped_at DESC;
-                """,
-                (unique_ids,),
-            )
+        cur.execute(
+            """
+            SELECT DISTINCT ON (post_id)
+                post_id, scraped_at, likes, comments, shares, COALESCE(velocity, 0.0)
+            FROM engagement_snapshots
+            WHERE post_id = ANY(%s)
+            ORDER BY post_id, scraped_at DESC;
+            """,
+            (unique_ids,),
+        )
         rows = cur.fetchall()
     return {
         str(row[0]): PriorSnapshot(

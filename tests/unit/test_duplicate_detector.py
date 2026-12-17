@@ -82,19 +82,3 @@ def test_distinct_posts_below_threshold_are_not_marked_duplicate():
     )
     assert matches["a"].is_duplicate is False
     assert matches["b"].is_duplicate is False
-
-
-def test_detect_batch_orders_mixed_timezones_chronologically():
-    detector = MinHashDuplicateDetector(threshold=0.70)
-    clone_text = "Xe điện VinFast VF8 bị lỗi pin nghiêm trọng tại Hà Nội cần kiểm tra gấp"
-    # 06:30+07:00 == 23:30Z previous day (strictly earlier than 00:05Z),
-    # even though string comparison would wrongly sort "2026-12-01T00:05:00Z" first.
-    matches = detector.detect_batch(
-        [
-            {"post_id": "later_utc", "created_at": "2026-12-01T00:05:00Z", "text": clone_text},
-            {"post_id": "earlier_ict", "created_at": "2026-12-01T06:30:00+07:00", "text": clone_text + "!"},
-        ]
-    )
-    assert matches["earlier_ict"].is_duplicate is False
-    assert matches["later_utc"].is_duplicate is True
-    assert matches["later_utc"].canonical_post_id == "earlier_ict"

@@ -38,7 +38,7 @@ def disambiguator():
             },
         ]
     )
-    cand_gen = CandidateGenerator(registry, use_ner=False)
+    cand_gen = CandidateGenerator(registry)
     disam = EntityDisambiguator(registry)
     return cand_gen, disam
 

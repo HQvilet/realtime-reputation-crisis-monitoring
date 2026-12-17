@@ -46,7 +46,6 @@ class Settings:
     spark_kafka_starting_offsets: str
     spark_trigger_interval_seconds: int
     spark_max_offsets_per_trigger: int
-    spark_shuffle_partitions: int
     postgres_host: str
     postgres_port: int
     postgres_db: str
@@ -77,7 +76,6 @@ class Settings:
     duplicate_lookback_hours: int
     alert_min_level: int
     alert_cooldown_minutes: int
-    alert_sweep_interval_seconds: int
     alert_webhook_url: str | None
 
     @classmethod
@@ -100,7 +98,6 @@ class Settings:
             spark_kafka_starting_offsets=os.getenv("SPARK_KAFKA_STARTING_OFFSETS", "latest"),
             spark_trigger_interval_seconds=int(os.getenv("SPARK_TRIGGER_INTERVAL_SECONDS", "15")),
             spark_max_offsets_per_trigger=int(os.getenv("SPARK_MAX_OFFSETS_PER_TRIGGER", "1000")),
-            spark_shuffle_partitions=max(1, int(os.getenv("SPARK_SHUFFLE_PARTITIONS", "4"))),
             postgres_host=os.getenv("POSTGRES_HOST", "localhost"),
             postgres_port=int(os.getenv("POSTGRES_PORT", "5432")),
             postgres_db=os.getenv("POSTGRES_DB", "brand_monitor"),
@@ -160,7 +157,6 @@ class Settings:
             ),
             alert_min_level=int(os.getenv("ALERT_MIN_LEVEL", "1")),
             alert_cooldown_minutes=int(os.getenv("ALERT_COOLDOWN_MINUTES", "60")),
-            alert_sweep_interval_seconds=int(os.getenv("ALERT_SWEEP_INTERVAL_SECONDS", "60")),
             alert_webhook_url=os.getenv("ALERT_WEBHOOK_URL") or None,
         )
 
