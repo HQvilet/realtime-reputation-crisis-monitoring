@@ -84,14 +84,13 @@ def model_files_present(model_dir: os.PathLike | str | None = None) -> bool:
 
 @dataclass(frozen=True)
 class ClassificationResult:
-    """Post-level output of the four heads."""
+    """Post-level output of the three active heads (sentiment, emotion, crisis)."""
 
     sentiment_label: str
     sentiment_probs: Dict[str, float]
     neg_prob: float
     emotion_probs: Dict[str, float]
     crisis_probs: Dict[str, float]
-    spam_prob: float
     top_emotion: str
     top_crisis: str
     model_version: str
@@ -112,7 +111,6 @@ class ClassificationResult:
                 key: round(float(value), 6)
                 for key, value in self.crisis_probs.items()
             },
-            "spam_prob": round(float(self.spam_prob), 6),
             "top_emotion": self.top_emotion,
             "top_crisis": self.top_crisis,
             "model_version": self.model_version,
@@ -239,7 +237,6 @@ class CrisisClassifier:
             self._sentiment_calibrators = self._load_pickle(
                 SENTIMENT_CALIBRATOR_FILENAME
             )
-            self._spam_calibrator = self._load_pickle(SPAM_CALIBRATOR_FILENAME)
 
         logger.info(
             "Loaded Phase-B classifier %s (max_len=%d, providers=%s)",
@@ -298,18 +295,6 @@ class CrisisClassifier:
         normalised[~safe] = probs[~safe]
         return normalised
 
-    def _calibrate_spam(self, probs: np.ndarray) -> np.ndarray:
-        calibrator = self._spam_calibrator
-        if calibrator is None:
-            return probs
-        try:
-            return np.clip(
-                np.asarray(calibrator.predict(probs), dtype=np.float64), 0.0, 1.0
-            )
-        except Exception as exc:  # pragma: no cover - defensive
-            logger.warning("Spam calibration failed (%s); using raw sigmoid", exc)
-            return probs
-
     def _empty_result(self) -> ClassificationResult:
         sentiment_probs = {name: 0.0 for name in self.sentiment_map.values()}
         neutral = self.sentiment_map.get("1", "neutral")
@@ -320,7 +305,6 @@ class CrisisClassifier:
             neg_prob=0.0,
             emotion_probs={name: 0.0 for name in self.emotion_types},
             crisis_probs={name: 0.0 for name in self.crisis_types},
-            spam_prob=0.0,
             top_emotion="neutral",
             top_crisis="other",
             model_version=self.model_version,
@@ -363,7 +347,7 @@ class CrisisClassifier:
             )
             input_ids = np.asarray(encoded["input_ids"], dtype=np.int64)
             attention_mask = np.asarray(encoded["attention_mask"], dtype=np.int64)
-            logits_sentiment, logits_emotion, logits_crisis, logits_spam = (
+            logits_sentiment, logits_emotion, logits_crisis, *_unused = (
                 self._session.run(
                     None,
                     {"input_ids": input_ids, "attention_mask": attention_mask},
@@ -375,9 +359,6 @@ class CrisisClassifier:
             )
             emotion_probs = _sigmoid(np.asarray(logits_emotion, dtype=np.float64))
             crisis_probs = _sigmoid(np.asarray(logits_crisis, dtype=np.float64))
-            spam_probs = self._calibrate_spam(
-                _sigmoid(np.asarray(logits_spam, dtype=np.float64).reshape(-1))
-            )
 
             for offset, index in enumerate(pending[start : start + batch_size]):
                 label_index = int(np.argmax(sentiment_probs[offset]))
@@ -404,7 +385,6 @@ class CrisisClassifier:
                     neg_prob=float(sentiment_map.get("negative", 0.0)),
                     emotion_probs=emotions,
                     crisis_probs=crises,
-                    spam_prob=float(spam_probs[offset]),
                     top_emotion=max(emotions, key=emotions.get) if emotions else "neutral",
                     top_crisis=max(crises, key=crises.get) if crises else "other",
                     model_version=self.model_version,

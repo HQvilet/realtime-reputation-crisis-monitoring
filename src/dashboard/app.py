@@ -27,6 +27,7 @@ from src.dashboard.queries import (
     fetch_crisis_distribution,
     fetch_high_risk_posts,
     fetch_kpis,
+    fetch_scored_posts_with_entities,
     fetch_sentiment_distribution,
     fetch_volume_and_neg_timeseries,
     open_connection,
@@ -39,6 +40,166 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+def _render_posts_and_entities_screen(
+    conn,
+    *,
+    brand_filter: Optional[str],
+    since,
+) -> None:
+    """Dedicated screen showing per-post scores and linked brands."""
+    st.subheader("📝 Điểm số từng bài viết & Thương hiệu đã liên kết")
+
+    f1, f2, f3, f4, f5 = st.columns([1.0, 1.0, 1.3, 1.3, 0.8])
+    with f1:
+        platform_filter = st.selectbox(
+            "Nền tảng",
+            options=["ALL", "facebook", "news", "reddit", "threads", "x"],
+            format_func=lambda x: "Tất cả" if x == "ALL" else x,
+        )
+    with f2:
+        sentiment_filter = st.selectbox(
+            "Sắc thái",
+            options=["ALL", "negative", "neutral", "positive"],
+            format_func=lambda x: "Tất cả" if x == "ALL" else x,
+        )
+    with f3:
+        crs_range = st.slider("Khoảng điểm CRS", min_value=0, max_value=100, value=(0, 100), step=5)
+    with f4:
+        sort_by = st.selectbox(
+            "Sắp xếp theo",
+            options=["crs", "created_at", "link_confidence", "neg_prob"],
+            format_func=lambda k: {
+                "crs": "CRS cao nhất",
+                "created_at": "Mới nhất",
+                "link_confidence": "Link confidence cao nhất",
+                "neg_prob": "Neg prob cao nhất",
+            }[k],
+        )
+    with f5:
+        row_limit = st.selectbox("Số dòng", options=[50, 100, 200, 500], index=2)
+
+    search_text = st.text_input(
+        "Tìm kiếm theo nội dung hoặc post_id",
+        placeholder="Nhập từ khóa hoặc post_id...",
+    )
+
+    rows = fetch_scored_posts_with_entities(
+        conn,
+        brand_id=brand_filter,
+        since=since,
+        platform=None if platform_filter == "ALL" else platform_filter,
+        sentiment=None if sentiment_filter == "ALL" else sentiment_filter,
+        min_crs=float(crs_range[0]),
+        max_crs=float(crs_range[1]),
+        search_text=search_text,
+        sort_by=sort_by,
+        limit=int(row_limit),
+    )
+
+    if not rows:
+        st.info("Không có bài viết nào khớp với bộ lọc hiện tại.")
+        return
+
+    unique_posts = len({r["post_id"] for r in rows})
+    multi_brand_posts = len({r["post_id"] for r in rows if r["is_multi_brand"]})
+    avg_crs = sum(r["crs"] for r in rows) / len(rows)
+    avg_conf = sum(r["link_confidence"] for r in rows) / len(rows)
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Số cặp (bài, thương hiệu)", f"{len(rows):,}")
+    m2.metric("Số bài viết duy nhất", f"{unique_posts:,}")
+    m3.metric("Bài nhắc đa thương hiệu", f"{multi_brand_posts:,}")
+    m4.metric("CRS TB / Link Conf TB", f"{avg_crs:.1f}", delta=f"Conf {avg_conf:.2f}", delta_color="off")
+
+    table_rows = [
+        {
+            "post_id": r["post_id"],
+            "created_at": r["created_at"],
+            "canonical_name": r["canonical_name"],
+            "brand_id": r["brand_id"],
+            "linked_brands": r["linked_brands"],
+            "role": r["role"],
+            "link_confidence": r["link_confidence"],
+            "matched_mentions": r["matched_mentions"],
+            "crs": r["crs"],
+            "sentiment": r["sentiment"],
+            "neg_prob": r["neg_prob"],
+            "anger_prob": r["anger_prob"],
+            "disgust_prob": r["disgust_prob"],
+            "severity_topic": r["severity_topic"],
+            "crisis_types": r["crisis_types"],
+            "platform": r["platform"],
+            "author": r["author"],
+            "url": r["url"],
+            "text_preview": r["text_preview"],
+        }
+        for r in rows
+    ]
+    df_posts = pd.DataFrame(table_rows)
+    st.dataframe(
+        df_posts,
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "post_id": "Post ID",
+            "created_at": st.column_config.DatetimeColumn("Thời gian đăng", format="YYYY-MM-DD HH:mm"),
+            "canonical_name": "Thương hiệu",
+            "brand_id": "Brand ID",
+            "linked_brands": "Tất cả thương hiệu liên kết",
+            "role": "Vai trò",
+            "link_confidence": st.column_config.ProgressColumn(
+                "Link Conf", min_value=0.0, max_value=1.0, format="%.2f"
+            ),
+            "matched_mentions": "Cụm từ khớp",
+            "crs": st.column_config.ProgressColumn("CRS", min_value=0, max_value=100, format="%.1f"),
+            "sentiment": "Sắc thái",
+            "neg_prob": "Neg",
+            "anger_prob": "Anger",
+            "disgust_prob": "Disgust",
+            "severity_topic": "Severity",
+            "crisis_types": "Nhóm khủng hoảng",
+            "platform": "Nền tảng",
+            "author": "Tác giả",
+            "url": st.column_config.LinkColumn("Link", display_text="Mở link"),
+            "text_preview": "Nội dung",
+        },
+    )
+
+    with st.expander("🔎 Xem chi tiết nội dung & toàn bộ thương hiệu liên kết của 1 bài viết", expanded=False):
+        post_ids = list(dict.fromkeys(r["post_id"] for r in rows))
+        chosen_pid = st.selectbox("Chọn Post ID", options=post_ids)
+        post_matches = [r for r in rows if r["post_id"] == chosen_pid]
+        if post_matches:
+            first = post_matches[0]
+            st.markdown(
+                f"**Nền tảng:** `{first['platform']}` | **Tác giả:** `{first['author']}` | "
+                f"**Thời gian:** `{first['created_at']}`"
+            )
+            if first["url"]:
+                st.markdown(f"**URL:** {first['url']}")
+            st.info(first["full_text"] or "(Không có nội dung)")
+
+            brand_breakdown = [
+                {
+                    "brand_id": m["brand_id"],
+                    "canonical_name": m["canonical_name"],
+                    "role": m["role"],
+                    "link_confidence": m["link_confidence"],
+                    "matched_mentions": m["matched_mentions"],
+                    "crs": m["crs"],
+                    "sentiment": m["sentiment"],
+                    "neg_prob": m["neg_prob"],
+                    "anger_prob": m["anger_prob"],
+                    "disgust_prob": m["disgust_prob"],
+                    "severity_topic": m["severity_topic"],
+                    "crisis_types": m["crisis_types"],
+                }
+                for m in post_matches
+            ]
+            st.caption("Chi tiết điểm số theo từng thương hiệu liên kết trong bài viết này:")
+            st.dataframe(pd.DataFrame(brand_breakdown), width="stretch", hide_index=True)
 
 
 def _render_dashboard() -> None:
@@ -97,6 +258,25 @@ def _render_dashboard() -> None:
         since = compute_since(selected_range)
         bucket = choose_time_bucket(selected_range)
         brand_filter: Optional[str] = None if selected_brand == "ALL" else selected_brand
+
+        active_screen = st.radio(
+            "Màn hình hiển thị",
+            options=[
+                "📊 Tổng quan & Cảnh báo",
+                "📝 Điểm bài viết & Thương hiệu liên kết",
+            ],
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+
+        if active_screen == "📝 Điểm bài viết & Thương hiệu liên kết":
+            _render_posts_and_entities_screen(
+                conn, brand_filter=brand_filter, since=since
+            )
+            if auto_refresh_sec > 0:
+                time.sleep(auto_refresh_sec)
+                st.rerun()
+            return
 
         # ------------------------------------------------------------------
         # Row 1: KPI Cards
@@ -299,8 +479,6 @@ def _render_dashboard() -> None:
                     "sentiment": "Sắc thái",
                     "neg_prob": "Neg Prob",
                     "severity_topic": "Severity",
-                    "is_duplicate": "Trùng lặp",
-                    "cluster_id": "Cụm",
                     "author": "Tác giả",
                     "text_preview": "Nội dung",
                 },

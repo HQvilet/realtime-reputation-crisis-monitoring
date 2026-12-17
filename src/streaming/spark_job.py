@@ -140,31 +140,10 @@ def _get_analyzer():
     return _analyzer
 
 
-def _fetch_recent_posts_for_dedup(
-    conn: Any, *, hours: int = 24, limit: int = 2000
-) -> list[tuple[str, str]]:
-    """Load recent ``(post_id, text)`` pairs for cross-batch MinHash lookback."""
-    if hours <= 0:
-        return []
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=int(hours))
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT post_id, COALESCE(NULLIF(clean_text, ''), text) AS body
-            FROM raw_posts
-            WHERE scraped_at >= %s
-            ORDER BY scraped_at ASC
-            LIMIT %s;
-            """,
-            (cutoff, limit),
-        )
-        return [(str(row[0]), str(row[1])) for row in cur.fetchall() if row[1]]
-
-
 def _load_partition_context(
     payloads: list[Dict[str, Any]],
-) -> tuple[Dict[str, Any], list[tuple[str, str]]]:
-    """Load prior snapshots, 14-day propagation baseline, and dedup history."""
+) -> Dict[str, Any]:
+    """Load prior snapshots and 14-day propagation baseline."""
     from src.scoring.propagation import (
         PropagationBaseline,
         compute_propagation_metrics,
@@ -174,7 +153,6 @@ def _load_partition_context(
 
     prior_snapshots: Dict[str, Any] = {}
     baseline = PropagationBaseline()
-    reference_posts: list[tuple[str, str]] = []
 
     try:
         import psycopg2
@@ -185,10 +163,6 @@ def _load_partition_context(
                 conn, [str(p.get("post_id") or "") for p in payloads]
             )
             baseline = fetch_14d_propagation_baseline(conn)
-            if settings.duplicate_detection_enabled:
-                reference_posts = _fetch_recent_posts_for_dedup(
-                    conn, hours=settings.duplicate_lookback_hours
-                )
         finally:
             conn.close()
     except Exception as exc:
@@ -208,7 +182,7 @@ def _load_partition_context(
             prior=prior_snapshots.get(pid),
             baseline=baseline,
         )
-    return propagation_by_post, reference_posts
+    return propagation_by_post
 
 
 def _analyze_partition(pdf_iterator: Iterator[Any]) -> Iterator[Any]:
@@ -236,11 +210,10 @@ def _analyze_partition(pdf_iterator: Iterator[Any]) -> Iterator[Any]:
             decode_raw_mention(value) for value in frame["value"].tolist()
         ]
         if analyzer is not None and payloads:
-            propagation_by_post, reference_posts = _load_partition_context(payloads)
+            propagation_by_post = _load_partition_context(payloads)
             scored_batch = analyzer.analyze_many(
                 payloads,
                 propagation_by_post=propagation_by_post,
-                reference_posts=reference_posts,
             )
         else:
             scored_batch = [None] * len(payloads)
@@ -323,7 +296,7 @@ _UPSERT_POSTS_SCORED = """
 INSERT INTO posts_scored (
     post_id, brand_id, created_at, scored_at, lang, platform, url, role,
     link_confidence, neg_prob, anger_prob, disgust_prob, sentiment_label,
-    topics, crisis_type, severity_topic, spam_prob, is_duplicate, cluster_id,
+    topics, crisis_type, severity_topic,
     crs, sentiment_probs, emotion_probs, crisis_probs, model_version
 ) VALUES %s
 ON CONFLICT (post_id, brand_id, created_at) DO UPDATE SET
@@ -337,9 +310,6 @@ ON CONFLICT (post_id, brand_id, created_at) DO UPDATE SET
     topics = EXCLUDED.topics,
     crisis_type = EXCLUDED.crisis_type,
     severity_topic = EXCLUDED.severity_topic,
-    spam_prob = EXCLUDED.spam_prob,
-    is_duplicate = EXCLUDED.is_duplicate,
-    cluster_id = EXCLUDED.cluster_id,
     crs = EXCLUDED.crs,
     sentiment_probs = EXCLUDED.sentiment_probs,
     emotion_probs = EXCLUDED.emotion_probs,
@@ -349,7 +319,7 @@ ON CONFLICT (post_id, brand_id, created_at) DO UPDATE SET
 
 _SCORED_TEMPLATE = (
     "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, "
-    "%s::jsonb, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s)"
+    "%s::jsonb, %s, %s, %s::jsonb, %s::jsonb, %s::jsonb, %s)"
 )
 
 
@@ -385,9 +355,6 @@ def _scored_values(record: Mapping[str, Any], link: Mapping[str, Any], analysis:
         json.dumps(analysis.get("topics") or [], ensure_ascii=False),
         json.dumps(analysis.get("crisis_type") or [], ensure_ascii=False),
         float(analysis.get("severity_topic", 0.0)),
-        float(analysis.get("spam_prob", 0.0)),
-        bool(analysis.get("is_duplicate", False)),
-        analysis.get("cluster_id"),
         float(brand_score.get("crs", 0.0)),
         json.dumps(analysis.get("sentiment_probs") or {}, ensure_ascii=False),
         json.dumps(emotion_probs, ensure_ascii=False),
@@ -787,14 +754,13 @@ def run() -> None:
     )
     logger.info(
         "Spark streaming started: topic=%s consumer_group=%s checkpoint=%s "
-        "trigger=%ss max_offsets=%s ner=%s tier1=%s text_analysis=%s",
+        "trigger=%ss max_offsets=%s ner=%s text_analysis=%s",
         settings.kafka_raw_topic,
         settings.kafka_consumer_group or "(random)",
         settings.spark_checkpoint_location,
         settings.spark_trigger_interval_seconds,
         settings.spark_max_offsets_per_trigger,
         settings.ner_enabled,
-        settings.entity_linking_tier1_enabled,
         settings.text_analysis_enabled,
     )
     try:

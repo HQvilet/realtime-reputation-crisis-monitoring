@@ -112,8 +112,8 @@ class PostsScoredRepository:
             post_id, brand_id, created_at, scored_at, lang,
             platform, url, role, link_confidence, neg_prob,
             anger_prob, disgust_prob, sentiment_label, topics,
-            crisis_type, severity_topic, spam_prob, is_duplicate,
-            cluster_id, crs, sentiment_probs, emotion_probs,
+            crisis_type, severity_topic,
+            crs, sentiment_probs, emotion_probs,
             crisis_probs, model_version
         ) VALUES %s
         ON CONFLICT (post_id, brand_id, created_at) DO UPDATE SET
@@ -127,9 +127,6 @@ class PostsScoredRepository:
             topics = EXCLUDED.topics,
             crisis_type = EXCLUDED.crisis_type,
             severity_topic = EXCLUDED.severity_topic,
-            spam_prob = EXCLUDED.spam_prob,
-            is_duplicate = EXCLUDED.is_duplicate,
-            cluster_id = EXCLUDED.cluster_id,
             crs = EXCLUDED.crs,
             sentiment_probs = EXCLUDED.sentiment_probs,
             emotion_probs = EXCLUDED.emotion_probs,
@@ -156,9 +153,6 @@ class PostsScoredRepository:
                 json.dumps(r.get("topics", [])),
                 json.dumps(r.get("crisis_type", [])),
                 float(r.get("severity_topic", 0.0)),
-                float(r.get("spam_prob", 0.0)),
-                bool(r.get("is_duplicate", False)),
-                r.get("cluster_id"),
                 float(r.get("crs", 0.0)),
                 json.dumps(r.get("sentiment_probs", {})),
                 json.dumps(r.get("emotion_probs", {})),

@@ -34,7 +34,7 @@ def test_missing_directory_raises_clear_error(tmp_path):
         CrisisClassifier(tmp_path).classify(["hello"])
 
 
-def test_classify_returns_all_four_heads(classifier):
+def test_classify_returns_all_three_heads(classifier):
     results = classifier.classify(
         [
             "VinFast thu hồi 6.000 xe điện tại Việt Nam do lỗi pin.",
@@ -48,11 +48,9 @@ def test_classify_returns_all_four_heads(classifier):
     assert negative.neg_prob > 0.5
     assert negative.crisis_probs.keys() == set(classifier.crisis_types)
     assert negative.emotion_probs.keys() == set(classifier.emotion_types)
-    assert 0.0 <= negative.spam_prob <= 1.0
     assert math.isclose(sum(negative.sentiment_probs.values()), 1.0, rel_tol=1e-4)
 
     assert promo.sentiment_label == "positive"
-    assert promo.spam_prob > negative.spam_prob
 
 
 def test_blank_text_is_neutral_without_calling_the_model(classifier):

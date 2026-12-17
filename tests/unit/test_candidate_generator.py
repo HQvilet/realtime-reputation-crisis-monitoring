@@ -55,15 +55,15 @@ def generator():
     return CandidateGenerator(registry)
 
 
-def test_metadata_extraction(generator):
+def test_url_metadata_does_not_trigger_linking():
+    registry = BrandRegistry.load_from_rows(_SAMPLE_ROWS)
+    gen = CandidateGenerator(registry, use_ner=False)
     post = {
         "url": "https://shopee.vn/product/123",
-        "brand_query": '"VinFast" OR "Grab" sự cố',
     }
-    cands = generator.generate_tier1_metadata(post)
-    brands = {c.brand_id for c in cands}
-    # Tier 1 only matches URL domains; brand_query is ignored completely.
-    assert brands == {"shopee"}
+    text = "Travelling to HCM w/ a school group"
+    cands = gen.generate_candidates(text, text.lower(), post)
+    assert cands == []
 
 
 def test_exact_matching_with_boundary(generator):
@@ -80,17 +80,6 @@ def test_exact_matching_with_boundary(generator):
     assert len(be_cands2) > 0
 
 
-def test_fuzzy_matching_typos(generator):
-    # 'shopeee' is a typo not explicitly listed in exact dictionary
-    text = "sàn shopeee làm ăn lừa đảo khách hàng"
-    cands_exact = generator.generate_tier2_exact(text)
-    cands_fuzzy = generator.generate_tier3_fuzzy(text, cands_exact)
-
-    matched_brands = {c.brand_id for c in cands_fuzzy}
-    assert "shopee" in matched_brands
-    assert any(c.matched_text == "shopeee" for c in cands_fuzzy)
-
-
 def test_heuristic_matching(generator):
     display_text = "Thông tin từ Công ty VNG về việc bảo trì hệ thống"
     lower_text = display_text.lower()
@@ -98,14 +87,3 @@ def test_heuristic_matching(generator):
     cands_heur = generator.generate_tier4_heuristics(display_text, cands_exact)
     brands = {c.brand_id for c in cands_exact + cands_heur}
     assert "vng" in brands
-
-
-def test_tier1_disabled_skips_metadata_linking():
-    registry = BrandRegistry.load_from_rows(_SAMPLE_ROWS)
-    gen_no_t1 = CandidateGenerator(registry, use_ner=False, enable_tier1=False)
-    post = {
-        "url": "https://shopee.vn/product/123",
-    }
-    text = "Travelling to HCM w/ a school group"
-    cands = gen_no_t1.generate_candidates(text, text.lower(), post)
-    assert cands == []

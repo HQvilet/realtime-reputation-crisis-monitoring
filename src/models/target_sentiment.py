@@ -114,17 +114,13 @@ class TargetSentimentFormatter:
         self,
         post_dict: Dict[str, Any],
         linked_entities: List[DisambiguatedEntity],
-        include_review_queue: bool = False,
     ) -> List[TargetDependentRecord]:
         """Convert a single post into separate target records (1 per linked brand)."""
         raw_text = post_dict.get("text", "")
 
-        # Filter by status
-        valid_statuses = {LinkingStatus.AUTO_LINKED}
-        if include_review_queue:
-            valid_statuses.add(LinkingStatus.REVIEW_QUEUE)
-
-        active_entities = [e for e in linked_entities if e.status in valid_statuses]
+        active_entities = [
+            e for e in linked_entities if e.status == LinkingStatus.AUTO_LINKED
+        ]
         if not active_entities:
             return []
 

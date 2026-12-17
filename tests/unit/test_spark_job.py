@@ -117,9 +117,6 @@ def test_scored_and_snapshot_values_preserve_dedup_and_propagation_fields():
         "topics": [],
         "crisis_type": [],
         "severity_topic": 0.9,
-        "spam_prob": 0.1,
-        "is_duplicate": True,
-        "cluster_id": "dup_abc123",
         "brands": {"vinfast": {"crs": 25.0}},
         "sentiment_probs": {"negative": 0.8},
         "crisis_probs": {},
@@ -138,8 +135,8 @@ def test_scored_and_snapshot_values_preserve_dedup_and_propagation_fields():
     scored = _scored_values(record, link, analysis)
     snap = _snapshot_values(record, analysis)
 
-    assert scored[17] is True
-    assert scored[18] == "dup_abc123"
+    assert len(scored) == 21
+    assert scored[16] == pytest.approx(25.0)
     assert snap is not None
     assert snap[0] == "news-123"
     assert snap[2:5] == (12, 3, 1)

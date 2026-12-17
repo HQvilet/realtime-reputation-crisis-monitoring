@@ -32,10 +32,6 @@ from src.processing.crisis_classifier import (
     get_classifier,
     model_files_present,
 )
-from src.processing.duplicate_detector import (
-    DuplicateMatch,
-    MinHashDuplicateDetector,
-)
 from src.scoring.crs import (
     ActivatedCrisis,
     CRSResult,
@@ -63,8 +59,6 @@ class ScoredPost:
     activated: List[ActivatedCrisis]
     severity: float
     brand_crs: Dict[str, CRSResult]
-    is_duplicate: bool = False
-    cluster_id: Optional[str] = None
     engagement_snapshot: Optional[Dict[str, Any]] = None
 
     def analysis(self) -> Dict[str, Any]:
@@ -86,9 +80,6 @@ class ScoredPost:
                 for key, value in self.classification.crisis_probs.items()
             },
             "top_crisis": self.classification.top_crisis,
-            "spam_prob": round(float(self.classification.spam_prob), 6),
-            "is_duplicate": bool(self.is_duplicate),
-            "cluster_id": self.cluster_id,
             "crisis_type": crisis_payload(self.activated),
             "severity_topic": float(self.severity),
             "brands": {
@@ -121,8 +112,6 @@ class PostAnalyzer:
         thresholds: Optional[Mapping[str, float]] = None,
         use_linking: bool = True,
         default_brand_id: Optional[str] = None,
-        use_dedup: Optional[bool] = None,
-        duplicate_threshold: Optional[float] = None,
     ) -> None:
         self._linker = linker
         self._classifier = classifier
@@ -130,14 +119,6 @@ class PostAnalyzer:
         self.use_linking = use_linking
         self.default_brand_id = (
             default_brand_id.strip().lower() if default_brand_id else None
-        )
-        self.use_dedup = (
-            settings.duplicate_detection_enabled if use_dedup is None else bool(use_dedup)
-        )
-        self.duplicate_threshold = (
-            settings.duplicate_similarity_threshold
-            if duplicate_threshold is None
-            else float(duplicate_threshold)
         )
 
     @property
@@ -176,7 +157,6 @@ class PostAnalyzer:
         classification: ClassificationResult,
         *,
         propagation: Optional[PropagationMetrics] = None,
-        duplicate_match: Optional[DuplicateMatch] = None,
     ) -> ScoredPost:
         """Turn one classification into activated labels + per-brand CRS."""
         from src.streaming.spark_job import _parse_utc_timestamp
@@ -202,9 +182,6 @@ class PostAnalyzer:
                 scraped_at=scraped_at,
                 created_at=created_at,
             )
-
-        is_duplicate = duplicate_match.is_duplicate if duplicate_match else False
-        cluster_id = duplicate_match.cluster_id if duplicate_match else None
 
         links = json.loads(linked.get("entity_links_json") or "[]")
         brand_ids = [link.get("brand_id") for link in links if link.get("brand_id")]
@@ -244,8 +221,6 @@ class PostAnalyzer:
             activated=activated,
             severity=severity,
             brand_crs=brand_crs,
-            is_duplicate=is_duplicate,
-            cluster_id=cluster_id,
             engagement_snapshot=snapshot,
         )
 
@@ -260,7 +235,6 @@ class PostAnalyzer:
         *,
         batch_size: int = 16,
         propagation_by_post: Optional[Mapping[str, PropagationMetrics]] = None,
-        reference_posts: Sequence[Tuple[str, str]] = (),
     ) -> List[Optional[ScoredPost]]:
         """Analyze a batch, classifying all posts in as few ONNX calls as possible.
 
@@ -283,15 +257,6 @@ class PostAnalyzer:
         if not prepared:
             return results
 
-        dup_matches: Dict[str, DuplicateMatch] = {}
-        if self.use_dedup:
-            detector = MinHashDuplicateDetector(threshold=self.duplicate_threshold)
-            if reference_posts:
-                detector.seed_reference_posts(reference_posts)
-            dup_matches = detector.detect_batch(
-                [linked for _, _, linked in prepared]
-            )
-
         classifications = self.classifier.classify(
             [linked["text"] for _, _, linked in prepared],
             batch_size=batch_size,
@@ -310,7 +275,6 @@ class PostAnalyzer:
                         if propagation_by_post is not None
                         else None
                     ),
-                    duplicate_match=dup_matches.get(pid),
                 )
             except Exception as exc:
                 logger.warning(

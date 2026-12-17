@@ -91,7 +91,6 @@ class MultilingualEntityLinker:
         expand_teencode: bool = True,
         context_window_chars: int = 80,
         use_ner: Optional[bool] = None,
-        enable_tier1: Optional[bool] = None,
     ):
         if registry is not None:
             self.registry = registry
@@ -121,7 +120,6 @@ class MultilingualEntityLinker:
             # NER_ENABLED=false skips the ~1.1 GB transformer download and falls
             # back to the regex heuristic (Tier 4). Useful for fast smoke tests.
             use_ner=settings.ner_enabled if use_ner is None else use_ner,
-            enable_tier1=enable_tier1,
         )
         self.disambiguator = EntityDisambiguator(self.registry, context_window_chars=context_window_chars)
         self.target_formatter = TargetSentimentFormatter()
@@ -142,7 +140,7 @@ class MultilingualEntityLinker:
 
         # 4. Target-dependent Sentiment Preparation
         target_records = self.target_formatter.prepare_records(
-            post_dict=post_dict, linked_entities=entities, include_review_queue=False
+            post_dict=post_dict, linked_entities=entities
         )
 
         return EntityLinkingResult(

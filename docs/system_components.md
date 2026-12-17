@@ -105,20 +105,17 @@ flowchart TD
 - Rút gọn ký tự lặp cảm xúc (ví dụ: *quáaaaa* $\rightarrow$ *quáa*, *?????* $\rightarrow$ *?*).
 - Ánh xạ bảng từ lóng và viết tắt mạng (Teencode Dictionary) tiếng Việt (*ko, k, khong* $\rightarrow$ *không*; *dc, đc* $\rightarrow$ *được*; *wa* $\rightarrow$ *quá*; *sp* $\rightarrow$ *sản phẩm*).
 
-#### b. Bộ Sinh Ứng Viên 4 Tầng (`CandidateGenerator`)
-Sinh danh sách ứng viên thương hiệu theo mô hình phân tầng hình phễu:
-1. **Tier 1 - Metadata Matching:** Khớp trực tiếp qua tên miền URL (`domains`) của thương hiệu. Độ tin cậy tiên nghiệm: $1.0$.
-2. **Tier 2 - Exact Matching (Aho-Corasick):** Sử dụng máy tự động Aho-Corasick quét đồng thời hàng nghìn biến thể tên thương hiệu, tên sản phẩm có dấu và không dấu trong thời gian $O(N)$ tuyến tính theo độ dài bài viết.
-3. **Tier 3 - Fuzzy Matching (Levenshtein / RapidFuzz):** Bắt các lỗi gõ sai bàn phím telex (ví dụ: *vinfat*, *vinphat*, *shoppee*, *lazada express*).
-4. **Tier 4 - Heuristic / NER:** Nhận diện thực thể có tiền tố tổ chức (*hãng*, *công ty*, *sàn*, *ứng dụng*).
+#### b. Bộ Sinh Ứng Viên 2 Tầng (`CandidateGenerator`)
+Sinh danh sách ứng viên thương hiệu theo mô hình phân tầng hình phễu dựa trên nội dung văn bản:
+1. **Exact Matching (Aho-Corasick):** Sử dụng máy tự động Aho-Corasick quét đồng thời hàng nghìn biến thể tên thương hiệu, tên sản phẩm có dấu và không dấu trong thời gian $O(N)$ tuyến tính theo độ dài bài viết.
+2. **Heuristic / NER:** Nhận diện thực thể tổ chức bằng XLM-RoBERTa NER hoặc heuristic tiền tố (*hãng*, *công ty*, *sàn*, *ứng dụng*).
 
 #### c. Khử Nhập Nhằng Ngữ Cảnh (`EntityDisambiguator`)
 - Giải quyết hiện tượng từ viết tắt đa nghĩa (Ambiguous Acronyms). Ví dụ: từ khóa `VF` có thể là *VinFast* hoặc là *Voice of Friends*, từ `BE` có thể là *hãng xe Be* hoặc động từ tiếng Anh *be*.
 - Cơ chế kiểm tra từ khóa ngữ cảnh (Contextual Cues): Quét trong cửa sổ $\pm 80$ ký tự xung quanh vị trí xuất hiện của từ viết tắt. Chỉ xác nhận khi tìm thấy các từ khóa nghiệp vụ trong danh bạ thương hiệu được giám sát.
 - Phân ngưỡng quyết định:
-  - $\text{link\_confidence} \ge 0.80$: **Tự động liên kết (Auto-linked)** $\rightarrow$ đưa vào luồng chấm điểm.
-  - $0.50 \le \text{link\_confidence} < 0.80$: **Hàng đợi kiểm tra (Review Queue)**.
-  - $\text{link\_confidence} < 0.50$: **Hủy bỏ (Discarded)** $\rightarrow$ loại trừ khỏi luồng NLP.
+  - $\text{link\_confidence} \ge 0.70$: **Tự động liên kết (Auto-linked)** $\rightarrow$ đưa vào luồng chấm điểm.
+  - $\text{link\_confidence} < 0.70$: **Hủy bỏ (Discarded)** $\rightarrow$ loại trừ khỏi luồng NLP.
 
 #### d. Định Dạng Phụ Thuộc Mục Tiêu (`TargetSentimentFormatter`)
 - Khi một bài viết nhắc tới nhiều thương hiệu (ví dụ: bài so sánh giá cước giữa *Grab* và *Be*), hàm sẽ bọc thực thể mục tiêu trong cặp thẻ đánh dấu đặc biệt `[E] Tên Thương Hiệu [/E]`.

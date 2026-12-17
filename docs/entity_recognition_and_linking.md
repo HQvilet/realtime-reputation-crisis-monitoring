@@ -33,14 +33,13 @@ Quy trình nhận diện và liên kết thực thể được thiết kế theo
 flowchart TD
     RAW["Bài viết thô từ Kafka<br/>(post_id, text, url)"] --> STEP1["1. Chuẩn Hóa Văn Bản (TextNormalizer)<br/>- Unicode NFC, làm sạch URL/Email<br/>- Tách hashtag (#ShopeeLuaDao -> Shopee Lừa Đảo)<br/>- Rút gọn ký tự lặp, giải mã teencode, chuẩn hóa không dấu"]
 
-    STEP1 --> STEP2["2. Sinh Ứng Viên 4 Tầng (CandidateGenerator)<br/>- Tier 1: Metadata (URL domain)<br/>- Tier 2: Exact Matching (Aho-Corasick O(N))<br/>- Tier 3: Fuzzy Matching (Levenshtein / RapidFuzz)<br/>- Tier 4: Heuristics / NER (tiền tố tổ chức)"]
+    STEP1 --> STEP2["2. Sinh Ứng Viên 2 Tầng (CandidateGenerator)<br/>- Exact Matching (Aho-Corasick O(N))<br/>- Heuristics / NER (tiền tố tổ chức / XLM-R NER)"]
 
-    STEP2 --> STEP3["3. Khử Nhập Nhằng Ngữ Cảnh (EntityDisambiguator)<br/>- Cắt cửa sổ ngữ cảnh +/- 80 ký tự<br/>- Khớp từ khóa chỉ dẫn (Contextual Cues)<br/>- Tính link_confidence & Phân ngưỡng 3 mức"]
+    STEP2 --> STEP3["3. Khử Nhập Nhằng Ngữ Cảnh (EntityDisambiguator)<br/>- Cắt cửa sổ ngữ cảnh +/- 80 ký tự<br/>- Khớp từ khóa chỉ dẫn (Contextual Cues)<br/>- Tính link_confidence & Phân ngưỡng 2 mức"]
 
     STEP3 --> FILTER{"Phân Ngưỡng Quyết Định"}
-    FILTER -->|"< 0.50"| DISCARD["Bỏ qua (Discarded)<br/>Không liên kết, tránh báo động giả"]
-    FILTER -->|"0.50 - 0.79"| REVIEW["Hàng đợi duyệt (Review Queue)<br/>Chuyên viên kiểm tra"]
-    FILTER -->|">= 0.80"| AUTOLINK["Tự động liên kết (Auto-Linked)<br/>Gán thực thể thành công"]
+    FILTER -->|"< 0.70"| DISCARD["Bỏ qua (Discarded)<br/>Không liên kết, tránh báo động giả"]
+    FILTER -->|">= 0.70"| AUTOLINK["Tự động liên kết (Auto-Linked)<br/>Gán thực thể thành công"]
 
     AUTOLINK --> STEP4["4. Định Dạng Phụ Thuộc Mục Tiêu (TargetSentimentFormatter)<br/>- Xác định vai trò: Primary vs Competitor<br/>- Bọc thẻ thực thể: [E] Tên Thương Hiệu [/E]<br/>- Tách bản ghi riêng cho từng thương hiệu"]
 
@@ -163,9 +162,8 @@ Trong đó:
    - Nếu thương hiệu xuất hiện nhiều lần trong bài: $+0.05$.
 
 #### Ma trận quyết định phân ngưỡng (Decision Thresholds):
-- $\text{link\_confidence} \ge \mathbf{0.80} \implies$ **`AUTO_LINKED`**: Tự động liên kết và chuyển thẳng sang luồng tính điểm $CRS$.
-- $\mathbf{0.50} \le \text{link\_confidence} < \mathbf{0.80} \implies$ **`REVIEW_QUEUE`**: Đưa vào hàng đợi để chuyên viên PR/Marketing rà soát.
-- $\text{link\_confidence} < \mathbf{0.50} \implies$ **`DISCARDED`**: Lập tức loại bỏ để tránh gây nhiễu và báo động giả.
+- $\text{link\_confidence} \ge \mathbf{0.70} \implies$ **`AUTO_LINKED`**: Tự động liên kết và chuyển thẳng sang luồng tính điểm $CRS$.
+- $\text{link\_confidence} < \mathbf{0.70} \implies$ **`DISCARDED`**: Lập tức loại bỏ để tránh gây nhiễu và báo động giả.
 
 ---
 

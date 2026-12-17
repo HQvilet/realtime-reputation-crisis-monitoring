@@ -79,7 +79,8 @@ derby.log
 data/processed/*.jsonl
 !data/processed/.gitkeep
 
-# Crawler bookkeeping produced by the notebooks.
+# Notebook folders & crawler bookkeeping (keep top-level .gitkeep and brand_registry.jsonl).
+notebooks/*/
 notebooks/seen_urls_state.json
 
 # ---------------------------------------------------------------------------

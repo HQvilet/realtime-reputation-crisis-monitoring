@@ -16,9 +16,8 @@ from src.processing.candidate_generator import CandidateMention
 class LinkingStatus(str, enum.Enum):
     """Decision status according to research threshold specification."""
 
-    AUTO_LINKED = "auto_linked"  # link_confidence >= 0.80
-    REVIEW_QUEUE = "review_queue"  # 0.50 <= link_confidence < 0.80
-    DISCARDED = "discarded"  # link_confidence < 0.50
+    AUTO_LINKED = "auto_linked"  # link_confidence >= 0.70
+    DISCARDED = "discarded"  # link_confidence < 0.70
 
 
 @dataclass
@@ -42,13 +41,11 @@ class EntityDisambiguator:
 
     # Base confidence priors by match tier and pattern type
     BASE_SCORES: Dict[str, float] = {
-        "metadata_domain": 1.0,
         "exact_canonical": 0.95,
         "exact_product": 0.90,
         "exact_alias": 0.88,
         "exact_alias_unaccented": 0.82,
         "exact_alias_ambiguous": 0.45,  # starts below threshold until confirmed by cues
-        "fuzzy_alias_typo": 0.72,
         "ner_org_prefix": 0.82,
     }
 
@@ -105,10 +102,6 @@ class EntityDisambiguator:
         score_key = f"{candidate.tier}_{candidate.pattern_type}"
         base = self.BASE_SCORES.get(score_key, 0.75)
 
-        # Apply fuzzy similarity multiplier if fuzzy match
-        if candidate.tier == "fuzzy":
-            base = base * candidate.similarity
-
         cues_found = []
         # Check ambiguous alias constraints
         if candidate.is_ambiguous:
@@ -143,10 +136,8 @@ class EntityDisambiguator:
         confidence = max(0.0, min(1.0, round(base, 4)))
 
         # Threshold decision
-        if confidence >= 0.80:
+        if confidence >= 0.70:
             status = LinkingStatus.AUTO_LINKED
-        elif confidence >= 0.50:
-            status = LinkingStatus.REVIEW_QUEUE
         else:
             status = LinkingStatus.DISCARDED
 

@@ -10,19 +10,17 @@
 ## Mục lục
 1. [Bối cảnh & bài toán](#1-bối-cảnh--bài-toán)
 2. [Mục tiêu & phạm vi](#2-mục-tiêu--phạm-vi)
-3. [Phân tích yêu cầu](#3-phân-tích-yêu-cầu)
-4. [Kiến trúc tổng thể](#4-kiến-trúc-tổng-thể)
-5. [Thiết kế các phân hệ](#5-thiết-kế-các-phân-hệ)
-6. [Thiết kế dữ liệu](#6-thiết-kế-dữ-liệu)
-7. [Mô hình đánh giá rủi ro](#7-mô-hình-đánh-giá-rủi-ro)
-8. [Vòng đời mô hình ngôn ngữ](#8-vòng-đời-mô-hình-ngôn-ngữ)
-9. [Triển khai & vận hành](#9-triển-khai--vận-hành)
-10. [Độ tin cậy & khả năng chịu lỗi](#10-độ-tin-cậy--khả-năng-chịu-lỗi)
-11. [Kiểm thử & chiến lược dữ liệu thử nghiệm](#11-kiểm-thử--chiến-lược-dữ-liệu-thử-nghiệm)
-12. [Kết quả hiện trạng](#12-kết-quả-hiện-trạng)
-13. [Quá trình phát triển & các quyết định thiết kế](#13-quá-trình-phát-triển--các-quyết-định-thiết-kế)
-14. [Hạn chế & rủi ro](#14-hạn-chế--rủi-ro)
-15. [Hướng phát triển](#15-hướng-phát-triển)
+3. [Kiến trúc tổng thể](#3-kiến-trúc-tổng-thể)
+4. [Thiết kế các phân hệ](#4-thiết-kế-các-phân-hệ)
+5. [Thiết kế dữ liệu](#5-thiết-kế-dữ-liệu)
+6. [Mô hình đánh giá rủi ro](#6-mô-hình-đánh-giá-rủi-ro)
+7. [Vòng đời mô hình ngôn ngữ](#7-vòng-đời-mô-hình-ngôn-ngữ)
+8. [Triển khai & vận hành](#8-triển-khai--vận-hành)
+9. [Độ tin cậy & khả năng chịu lỗi](#9-độ-tin-cậy--khả-năng-chịu-lỗi)
+10. [Kết quả hiện trạng](#10-kết-quả-hiện-trạng)
+11. [Quá trình phát triển & các quyết định thiết kế](#11-quá-trình-phát-triển--các-quyết-định-thiết-kế)
+12. [Hạn chế & rủi ro](#12-hạn-chế--rủi-ro)
+13. [Hướng phát triển](#13-hướng-phát-triển)
 
 ---
 
@@ -61,46 +59,9 @@ Hệ thống được xây dựng để tự động hóa toàn bộ chuỗi: **
 
 ---
 
-## 3. Phân tích yêu cầu
+## 3. Kiến trúc tổng thể
 
-### 3.1. Tác nhân
-| Tác nhân | Vai trò |
-|:---|:---|
-| **Chuyên viên truyền thông / trực ca** | Theo dõi dashboard, xử lý cảnh báo, đánh giá đúng/sai |
-| **Quản trị hệ thống** | Cấu hình nguồn thu thập, danh mục thương hiệu, ngưỡng cảnh báo |
-| **Kỹ sư dữ liệu / ML** | Huấn luyện lại mô hình, chuẩn bị dữ liệu, theo dõi chất lượng |
-| **Nguồn dữ liệu bên ngoài** | Apify Actor, Reddit API, file crawler JSONL |
-
-### 3.2. Yêu cầu chức năng
-| Mã | Yêu cầu |
-|:---|:---|
-| F1 | Thu thập đa nguồn theo cấu hình JSON, sinh truy vấn tự động từ danh mục thương hiệu |
-| F2 | Chuẩn hóa mọi bài viết về một hợp đồng dữ liệu chung (`raw_mentions`) |
-| F3 | Định tuyến bản ghi lỗi sang hàng đợi riêng (`dead_letter`) |
-| F4 | Nhận diện & liên kết thương hiệu đa tầng, khử nhập nhằng từ viết tắt |
-| F5 | Phân loại đa nhiệm: sentiment, emotion và 12 nhóm khủng hoảng |
-| F6 | Phát hiện bài trùng lặp / chiến dịch seeding |
-| F7 | Đo sức lan truyền từ các lần thu thập tương tác liên tiếp |
-| F8 | Tính CRS cho từng cặp (bài viết, thương hiệu) |
-| F9 | Tính BCI theo cửa sổ 5m / 15m / 60m / 24h |
-| F10 | Phát cảnh báo 5 cấp, chống nhấp nháy |
-| F11 | Dashboard: KPI, biểu đồ, bài rủi ro cao, quản lý cảnh báo, phản hồi chuyên viên |
-
-### 3.3. Yêu cầu phi chức năng
-| Thuộc tính | Mục tiêu thiết kế |
-|:---|:---|
-| **Độ trễ** | ≤ 60 giây từ lúc thu thập đến khi hiển thị (p95) |
-| **Chịu lỗi** | Không mất dữ liệu khi Kafka gián đoạn; một bản ghi lỗi không làm hỏng cả lô |
-| **Khả năng phát lại** | Phát lại dữ liệu 7 ngày để kiểm thử ngược khi đổi tham số |
-| **Mở rộng** | Thêm nguồn/thương hiệu bằng cấu hình, không sửa mã |
-| **Chi phí** | Chạy được trên một máy cá nhân (CPU) |
-| **Giải thích được** | Mọi điểm số đều truy vết được về tín hiệu thành phần |
-
----
-
-## 4. Kiến trúc tổng thể
-
-### 4.1. Sơ đồ kiến trúc
+### 3.1. Sơ đồ kiến trúc
 
 ```mermaid
 flowchart LR
@@ -125,7 +86,7 @@ flowchart LR
     subgraph SP["Spark Structured Streaming"]
         D1["Liên kết thực thể"]
         D2["Phân tích NLP ONNX"]
-        D3["Dedup & Lan truyền"]
+        D3["Đo sức lan truyền"]
         D4["CRS / BCI / Cảnh báo"]
     end
 
@@ -151,14 +112,14 @@ flowchart LR
     F1 -->|phản hồi| E1
 ```
 
-### 4.2. Nguyên tắc kiến trúc
+### 3.2. Nguyên tắc kiến trúc
 1. **Tách lớp thu thập khỏi lớp xử lý qua Kafka:** nguồn thu thập có thể chậm, lỗi, tăng đột biến mà không ảnh hưởng tới Spark; ngược lại Spark có thể dừng để nâng cấp mà không mất dữ liệu.
 2. **Một hợp đồng dữ liệu duy nhất:** mọi nguồn đều chuẩn hóa về schema `raw_mentions`; thêm nguồn mới chỉ cần viết thêm adapter.
 3. **LLM nằm ngoài luồng thời gian thực:** suy luận trong luồng dùng mô hình nhỏ đã lượng tử hóa (ONNX int8) để đảm bảo độ trễ và chi phí; LLM chỉ dùng ngoại tuyến (gán nhãn dữ liệu huấn luyện, sinh dữ liệu thử nghiệm, làm giàu danh mục thương hiệu).
 4. **Cấu hình thay vì mã cứng:** nguồn thu thập (`configs/ingestion_sources.json`), danh mục thương hiệu (bảng `brand_registry`), ngưỡng và tham số (biến môi trường tập trung).
 5. **Điểm số giải thích được:** CRS/BCI là tổ hợp tuyến tính có trọng số của các tín hiệu chuẩn hóa về [0, 1], kèm luật cổng/sàn rõ ràng.
 
-### 4.3. Ngăn xếp công nghệ
+### 3.3. Ngăn xếp công nghệ
 | Lớp | Công nghệ | Lý do lựa chọn |
 |:---|:---|:---|
 | Thu thập | Python, Apify API, Reddit JSON | Apify xử lý chống bot & proxy; Reddit có API công khai |
@@ -173,9 +134,9 @@ flowchart LR
 
 ---
 
-## 5. Thiết kế các phân hệ
+## 4. Thiết kế các phân hệ
 
-### 5.1. Phân hệ Thu thập (Ingestion)
+### 4.1. Phân hệ Thu thập (Ingestion)
 - **Adapter có thể mở rộng:** `apify`, `reddit`, `jsonl`. Mỗi nguồn khai báo trong file JSON (tên, loại, nền tảng, chu kỳ, tham số actor, thư mục lưu trữ).
 - **Truy vấn sinh từ danh mục thương hiệu:** với `use_brand_registry: true`, hệ thống đọc bảng `brand_registry` và chạy **tuần tự từng `canonical_name`** (`split_queries`), không gán cứng tên thương hiệu trong cấu hình. Ưu tiên kết quả tiếng Việt (`locations: Vietnam`).
 - **Xoay vòng token Apify:** nhiều token, tự đánh dấu cạn hạn mức / tạm nghỉ khi bị giới hạn tốc độ, cảnh báo khi tất cả token cạn.
@@ -184,7 +145,7 @@ flowchart LR
 - **Chạy liên tục và tuần tự:** chế độ `--once` cho thử nghiệm, chế độ vòng lặp cho vận hành.
 - **Lưu trữ cục bộ (tùy chọn):** ghi bản sao JSONL (dạng thô hoặc đã chuẩn hóa) để phân tích lại hoặc huấn luyện.
 
-### 5.2. Phân hệ Truyền tải (Messaging)
+### 4.2. Phân hệ Truyền tải (Messaging)
 | Topic | Khóa phân vùng | Vai trò | Lưu giữ |
 |:---|:---|:---|:---|
 | `raw_mentions` | `post_id` | Bài viết đã chuẩn hóa | 7 ngày |
@@ -193,22 +154,17 @@ flowchart LR
 
 Phân vùng theo `post_id` đảm bảo các lần thu thập lại cùng một bài luôn vào cùng phân vùng, giữ đúng thứ tự thời gian để tính vận tốc lan truyền.
 
-### 5.3. Phân hệ Nhận diện & Liên kết thương hiệu
+### 4.3. Phân hệ Nhận diện & Liên kết thương hiệu
 
 ```mermaid
 flowchart TD
     T["Văn bản bài viết"] --> N["Chuẩn hóa<br/>Unicode NFC, teencode,<br/>tách hashtag, ký tự lặp"]
-    N --> T1["Tầng 1: Tên miền URL"]
-    N --> T2["Tầng 2: Khớp chính xác<br/>Aho-Corasick (có/không dấu)"]
-    N --> T3["Tầng 3: Khớp mờ<br/>RapidFuzz (lỗi gõ)"]
-    N --> T4["Tầng 4: NER / Heuristic<br/>tổ chức chưa biết"]
+    N --> T1["Tầng 1: Khớp chính xác<br/>Aho-Corasick (có/không dấu)"]
+    N --> T2["Tầng 2: NER / Heuristic<br/>tổ chức theo ngữ cảnh"]
     T1 --> D["Khử nhập nhằng<br/>từ khóa ngữ cảnh ±80 ký tự"]
     T2 --> D
-    T3 --> D
-    T4 --> D
-    D -->|"≥ 0.80"| L["Tự động liên kết"]
-    D -->|"0.50 – 0.80"| R["Hàng đợi xem xét"]
-    D -->|"< 0.50"| X["Loại bỏ"]
+    D -->|"≥ 0.70"| L["Tự động liên kết"]
+    D -->|"< 0.70"| X["Loại bỏ"]
     L --> TS["Tách ngữ cảnh theo thương hiệu<br/>(bài đa thương hiệu)"]
 ```
 
@@ -216,7 +172,7 @@ flowchart TD
 - **Đánh dấu đối tượng mục tiêu:** với bài nhắc nhiều thương hiệu, hệ thống đánh dấu từng thương hiệu mục tiêu (`[E] ... [/E]`) và tách bản ghi riêng để mỗi thương hiệu có vai trò và điểm CRS riêng.
 - **Quyết định thiết kế:** đã **loại bỏ hoàn toàn `brand_query`** (truy vấn dùng để cào) khỏi tầng liên kết — thương hiệu chỉ được xác định từ nội dung, tránh việc "cào bằng từ khóa X thì mặc định là thương hiệu X".
 
-### 5.4. Phân hệ Phân tích ngôn ngữ
+### 4.4. Phân hệ Phân tích ngôn ngữ
 | Đầu ra | Loại | Ý nghĩa |
 |:---|:---|:---|
 | Sentiment | 3 lớp | tiêu cực / trung tính / tích cực, hiệu chỉnh xác suất bằng Isotonic |
@@ -225,25 +181,19 @@ flowchart TD
 
 **Ngưỡng kích hoạt khủng hoảng hai mức:** 4 nhãn nhạy cảm (`product_safety`, `fraud`, `data_breach`, `legal`) dùng ngưỡng thấp hơn (0.35 so với 0.50) để ưu tiên không bỏ sót.
 
-### 5.5. Phân hệ Phát hiện trùng lặp
-- MinHash + LSH, ngưỡng tương đồng mặc định **0.70**.
-- So sánh trong cùng micro-batch và với tối đa **2.000 bài mới nhất trong 24 giờ**.
-- Gắn `is_duplicate` và `cluster_id` để gom cụm chiến dịch seeding/bot trên dashboard.
-- **Quyết định thiết kế:** bài trùng lặp **không trừ trực tiếp vào CRS** (đã loại bỏ hệ số phạt) mà được lưu lại làm thuộc tính lọc — tránh bỏ sót khi một khủng hoảng thật được nhiều người chia sẻ lại nguyên văn.
-
-### 5.6. Phân hệ Đo sức lan truyền
+### 4.5. Phân hệ Đo sức lan truyền
 - Mỗi lần thu thập lại một bài tạo một **engagement snapshot**.
 - Tổng tương tác có trọng số: **E = likes + 2·comments + 3·shares** (chia sẻ có sức lan rộng lớn nhất).
 - **Vận tốc** = ΔE/Δt giữa hai snapshot; **gia tốc** = mức tăng vận tốc.
 - **Trường hợp chỉ có 1 snapshot** (rất phổ biến): ước lượng vận tốc ban đầu v₀ = E / max(scraped_at − created_at, 15 phút) và phân bổ lại trọng số (bỏ thành phần gia tốc).
 - Chuẩn hóa theo **phân vị 14 ngày** khi đủ ≥ 20 mẫu lịch sử; giai đoạn khởi động lạnh dùng thang log10.
 
-### 5.7. Phân hệ Cảnh báo
+### 4.6. Phân hệ Cảnh báo
 - 5 cấp (0–4) dùng chung cho CRS và BCI; chỉ phát khi đạt `ALERT_MIN_LEVEL`.
 - **Chống nhấp nháy:** chỉ hạ cấp sau khi BCI duy trì dưới ngưỡng liên tục; có thời gian chờ (`ALERT_COOLDOWN_MINUTES`).
 - Kênh phát: bảng `alerts`, Kafka topic `alerts`, Webhook (Slack/Telegram).
 
-### 5.8. Phân hệ Trực quan hóa (Streamlit)
+### 4.7. Phân hệ Trực quan hóa (Streamlit)
 - Bộ lọc: thương hiệu, khoảng thời gian, cửa sổ BCI, ngưỡng CRS, tự động làm mới.
 - KPI: tổng bài đã chấm, bài rủi ro cao, CRS trung bình, tỷ lệ tiêu cực, BCI hiện tại, cảnh báo mở, độ trễ p95.
 - Biểu đồ: diễn biến BCI, khối lượng & tỷ lệ tiêu cực, CRS theo thương hiệu, phân bố khủng hoảng và sắc thái.
@@ -252,18 +202,9 @@ flowchart TD
 
 ---
 
-## 6. Thiết kế dữ liệu
+## 5. Thiết kế dữ liệu
 
-### 6.1. Vòng đời dữ liệu
-```mermaid
-flowchart LR
-    A["1. Thu thập &<br/>Chuẩn hóa"] --> B["2. Làm giàu &<br/>Chấm điểm"]
-    B --> C["3. Tổng hợp<br/>cửa sổ trượt"]
-    C --> D["4. Lưu trữ nén<br/>(sau 7 ngày)"]
-    D --> E["5. Hết hạn lưu giữ"]
-```
-
-### 6.2. Mô hình dữ liệu
+### 5.1. Mô hình dữ liệu
 ```mermaid
 erDiagram
     brand_registry ||--o{ post_entities : "liên kết"
@@ -316,7 +257,7 @@ erDiagram
     }
 ```
 
-### 6.3. Chính sách lưu trữ
+### 5.2. Chính sách lưu trữ
 | Bảng | Kiểu | Lưu giữ | Ghi chú |
 |:---|:---|:---|:---|
 | `brand_registry` | Danh mục | Vĩnh viễn | Nguồn sự thật cho liên kết & truy vấn thu thập |
@@ -326,14 +267,11 @@ erDiagram
 | `brand_metrics` | Hypertable (chunk 7 ngày) | Vĩnh viễn | Chỉ số tổng hợp |
 | `alerts` | Quan hệ | Vĩnh viễn | Vòng đời cảnh báo + phản hồi |
 
-### 6.4. Di trú lược đồ
-Các file `configs/postgres/01` → `04` được áp dụng tuần tự khi khởi tạo CSDL (hoặc qua `scripts/init_database.py`).
-
 ---
 
-## 7. Mô hình đánh giá rủi ro
+## 6. Mô hình đánh giá rủi ro
 
-### 7.1. CRS — Điểm rủi ro cấp bài viết
+### 6.1. CRS — Điểm rủi ro cấp bài viết
 
 $$CRS = \min\big(100,\; 100 \cdot (0.40\,C + 0.25\,S + 0.35\,P)\big)$$
 
@@ -348,7 +286,7 @@ $$CRS = \min\big(100,\; 100 \cdot (0.40\,C + 0.25\,S + 0.35\,P)\big)$$
 - **Sàn nguồn uy tín:** severity ≥ 0.9, neg ≥ 0.75 và (tích xanh hoặc reach ≥ 0.8) ⇒ CRS ≥ 70, cảnh báo ngay không cần chờ tương tác tăng.
 - Thiếu `followers` ⇒ author_reach mặc định 0.2 (~150 người theo dõi).
 
-### 7.2. BCI — Chỉ số khủng hoảng cấp thương hiệu
+### 6.2. BCI — Chỉ số khủng hoảng cấp thương hiệu
 BCI được tính **riêng cho từng thương hiệu** trên mỗi cửa sổ (5m/15m/60m/24h):
 
 $$BCI = 100 \cdot (0.30\,A_{vol} + 0.25\,A_{neg} + 0.30\,A_{crit} + 0.15\,A_{diff})$$
@@ -360,7 +298,7 @@ $$BCI = 100 \cdot (0.30\,A_{vol} + 0.25\,A_{neg} + 0.30\,A_{crit} + 0.15\,A_{dif
 | A_crit | Số bài CRS ≥ 70 và có bài CRS ≥ 85 hay không |
 | A_diff | Độ phân tán: số nền tảng và số tác giả độc lập |
 
-### 7.3. Thang cấp độ & SLA
+### 6.3. Thang cấp độ & SLA
 | Cấp | Điểm | Trạng thái | Phản hồi |
 |:---:|:---:|:---|:---|
 | 0 | 0–24 | Bình thường | Theo dõi tự động |
@@ -371,7 +309,7 @@ $$BCI = 100 \cdot (0.30\,A_{vol} + 0.25\,A_{neg} + 0.30\,A_{crit} + 0.15\,A_{dif
 
 ---
 
-## 8. Vòng đời mô hình ngôn ngữ
+## 7. Vòng đời mô hình ngôn ngữ
 
 ```mermaid
 flowchart LR
@@ -391,9 +329,9 @@ flowchart LR
 
 ---
 
-## 9. Triển khai & vận hành
+## 8. Triển khai & vận hành
 
-### 9.1. Mô hình triển khai
+### 8.1. Mô hình triển khai
 ```mermaid
 flowchart TB
     subgraph HOST["Máy chủ / Máy cá nhân"]
@@ -415,7 +353,7 @@ flowchart TB
     KU --> K
 ```
 
-### 9.2. Cấu hình tài nguyên mặc định
+### 8.2. Cấu hình tài nguyên mặc định
 | Tham số | Giá trị | Lý do |
 |:---|:---|:---|
 | Số luồng Spark | `local[*]` | Tận dụng đa lõi CPU trên máy chạy Docker |
@@ -424,7 +362,7 @@ flowchart TB
 | Tối đa bản ghi/batch | 1.000 | Tránh batch quá lớn khi phát lại |
 | Tăng tốc phần cứng | CPU | Ảnh Docker dùng ONNX Runtime & PyTorch bản CPU |
 
-### 9.3. Quy trình vận hành cơ bản
+### 8.3. Quy trình vận hành cơ bản
 1. Khởi động hạ tầng: `docker compose up --build -d` (tự tạo topic, schema, dữ liệu danh mục).
 2. Cấu hình nguồn trong `configs/ingestion_sources.json` và token trong `.env`.
 3. Chạy thu thập: `python -m src.ingestion.service` (hoặc `--once`, `--config <file>`).
@@ -433,7 +371,7 @@ flowchart TB
 
 ---
 
-## 10. Độ tin cậy & khả năng chịu lỗi
+## 9. Độ tin cậy & khả năng chịu lỗi
 
 | Tình huống | Cơ chế xử lý |
 |:---|:---|
@@ -445,29 +383,9 @@ flowchart TB
 
 ---
 
-## 11. Kiểm thử & chiến lược dữ liệu thử nghiệm
+## 10. Kết quả hiện trạng
 
-### 11.1. Kiểm thử tự động
-- **104 unit test** trên các nhóm cốt lõi (chuẩn hóa văn bản, sinh ứng viên, khử nhập nhằng, CRS, lan truyền, dedup, cảnh báo, Spark job, dashboard) đều đạt **104/104 passed** trên `master`.
-- Riêng ca kiểm thử mô hình ONNX cục bộ (`test_classify_returns_all_four_heads`) bị bỏ qua trên CI do file trọng số không đưa lên repo (cục bộ phân loại một câu mẫu là "trung tính" thay vì "tiêu cực" — thuộc chất lượng mô hình, không phải lỗi luồng).
-- **CI GitHub Actions** chạy tự động trên Python 3.11 cho mỗi lần push vào `master`.
-
-### 11.2. Chiến lược dữ liệu thử nghiệm
-Dữ liệu thật từ mạng xã hội thường thiếu trường (followers, tương tác) và không phủ đủ các tình huống biên. Dự án xây dựng ba nguồn dữ liệu thử nghiệm bổ trợ nhau:
-
-| Bộ dữ liệu | Cách tạo | Quy mô | Mục đích |
-|:---|:---|:---|:---|
-| **Dữ liệu cào thật** | Apify Facebook theo từng `canonical_name` | ~155 bài | Kiểm chứng định dạng thực tế |
-| **BKAI làm giàu metadata** | Nội dung báo chí thật + sinh metadata theo phân phối log-normal (followers, verified, tương tác, thời gian 2025 → nay) | 5.150 bài + 60 snapshot | Kiểm thử tải & phân bố thời gian dài |
-| **Dữ liệu tổng hợp bằng LLM** | Gemini sinh 100% nội dung theo kịch bản | 800 bài + 50 snapshot, 5 nền tảng | Phủ đủ 12 nhóm khủng hoảng, KOL, đa thương hiệu, viết tắt, bot/trùng lặp, đợt bùng phát |
-
-Kịch bản trong bộ dữ liệu LLM được thiết kế để **kích hoạt có chủ đích từng nhánh logic**: cổng nội dung, sàn nguồn uy tín, khử nhập nhằng, dedup, vận tốc/gia tốc, đỉnh BCI và cảnh báo.
-
----
-
-## 12. Kết quả hiện trạng
-
-### 12.1. Chạy thử đầu-cuối với bộ BKAI làm giàu
+### 10.1. Chạy thử đầu-cuối với bộ BKAI làm giàu
 | Chỉ số | Kết quả |
 |:---|:---|
 | Bản ghi thu thập & đẩy vào Kafka | **5.210 / 5.210**, 0 lỗi, 0 vào spool |
@@ -479,13 +397,12 @@ Kịch bản trong bộ dữ liệu LLM được thiết kế để **kích ho�
 
 **Nhận xét:** chỉ ~2% bài được chấm điểm vì bộ BKAI là tin tức tổng hợp, phần lớn không nhắc tới 14 thương hiệu giám sát (khảo sát trước đó chỉ 64/5.150 bài có tên thương hiệu). Điều này cho thấy **tầng liên kết hoạt động đúng thiết kế** — không gán bừa thương hiệu cho bài không liên quan. Để kiểm thử sâu phần chấm điểm và cảnh báo, nên dùng bộ dữ liệu LLM (100% bài có thương hiệu).
 
-### 12.2. Mức độ hoàn thiện theo phân hệ
+### 10.2. Mức độ hoàn thiện theo phân hệ
 | Phân hệ | Trạng thái |
 |:---|:---|
 | Thu thập đa nguồn, spool, lưu trữ | ✅ Hoàn thiện |
-| Liên kết thực thể 4 tầng & khử nhập nhằng | ✅ Hoàn thiện (NER tắt mặc định trong Docker để khởi động nhanh) |
+| Liên kết thực thể 2 tầng & khử nhập nhằng | ✅ Hoàn thiện (NER tắt mặc định trong Docker để khởi động nhanh) |
 | Phân loại đa nhiệm ONNX (3 đầu ra) | ✅ Hoàn thiện |
-| Dedup MinHash/LSH | ✅ Hoàn thiện |
 | Lan truyền & ước lượng 1 snapshot | ✅ Hoàn thiện |
 | CRS / BCI / Cảnh báo | ✅ Hoàn thiện |
 | Dashboard Streamlit + Human-in-the-Loop | ✅ Hoàn thiện |
@@ -495,11 +412,11 @@ Kịch bản trong bộ dữ liệu LLM được thiết kế để **kích ho�
 
 ---
 
-## 13. Quá trình phát triển & các quyết định thiết kế
+## 11. Quá trình phát triển & các quyết định thiết kế
 
 | Giai đoạn | Nội dung chính |
 |:---|:---|
-| **1. Nền tảng** | Kafka + Spark + PostgreSQL, hợp đồng `raw_mentions`, liên kết thực thể 4 tầng |
+| **1. Nền tảng** | Kafka + Spark + PostgreSQL, hợp đồng `raw_mentions`, liên kết thực thể đa tầng |
 | **2. Mô hình** | Gán nhãn bằng LLM, huấn luyện 2 pha, xuất ONNX int8, hiệu chỉnh xác suất |
 | **3. Chấm điểm** | CRS, BCI, cảnh báo 5 cấp; dedup MinHash/LSH; engagement snapshot |
 | **4. Tinh gọn mô hình điểm** | Bỏ hệ số ngữ cảnh ngành và hệ số phạt trùng lặp; xử lý trường hợp 1 snapshot; làm mượt Laplace cho BCI |
@@ -517,7 +434,7 @@ Kịch bản trong bộ dữ liệu LLM được thiết kế để **kích ho�
 
 ---
 
-## 14. Hạn chế & rủi ro
+## 12. Hạn chế & rủi ro
 
 | Hạn chế | Ảnh hưởng | Hướng giảm thiểu |
 |:---|:---|:---|
@@ -530,7 +447,7 @@ Kịch bản trong bộ dữ liệu LLM được thiết kế để **kích ho�
 
 ---
 
-## 15. Hướng phát triển
+## 13. Hướng phát triển
 
 ### Ngắn hạn
 1. Gộp nhánh **tự động phát hiện thương hiệu (NER + LLM)** (`feat/auto-brand-discovery-ner-llm`) vào `master`.

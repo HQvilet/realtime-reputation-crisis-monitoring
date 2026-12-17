@@ -152,13 +152,9 @@ class CandidateGenerator:
         registry: BrandRegistry,
         ner_model: Optional[NERModel] = None,
         use_ner: bool = True,
-        enable_tier1: Optional[bool] = None,
     ):
         self.registry = registry
         self.use_ner = use_ner
-        self.enable_tier1 = (
-            settings.entity_linking_tier1_enabled if enable_tier1 is None else enable_tier1
-        )
         self._ner_model: Optional[NERModel] = ner_model
         self._ner_initialized = ner_model is not None  # True if caller injected it
         self._init_exact_automaton()
@@ -203,33 +199,6 @@ class CandidateGenerator:
             return False
         return True
 
-    def generate_tier1_metadata(self, post_dict: Dict[str, Any]) -> List[CandidateMention]:
-        """Tier 1: Metadata matching (URL domain)."""
-        candidates: List[CandidateMention] = []
-
-        url = str(post_dict.get("url", "")).lower()
-        if not url:
-            return candidates
-
-        for brand in self.registry.all_brands():
-            # Check domain in URL
-            for domain in brand.domains:
-                if domain in url:
-                    candidates.append(
-                        CandidateMention(
-                            brand_id=brand.brand_id,
-                            matched_text=domain,
-                            span=(0, 0),
-                            tier="metadata",
-                            pattern_type="domain",
-                            similarity=1.0,
-                            is_ambiguous=False,
-                        )
-                    )
-                    break
-
-        return candidates
-
     def generate_tier2_exact(self, lower_text: str) -> List[CandidateMention]:
         """Tier 2: Aho-Corasick exact dictionary matching."""
         candidates: List[CandidateMention] = []
@@ -273,73 +242,6 @@ class CandidateGenerator:
                 occupied_spans.append((c_start, c_end, cand.brand_id))
 
         return filtered
-
-    def generate_tier3_fuzzy(
-        self, lower_text: str, existing_candidates: List[CandidateMention]
-    ) -> List[CandidateMention]:
-        """Tier 3: Fuzzy matching on word n-grams (1-3 words) to catch typos/misspellings."""
-        fuzzy_candidates: List[CandidateMention] = []
-        occupied_spans = {c.span for c in existing_candidates if c.span != (0, 0)}
-
-        words = lower_text.split()
-        if not words:
-            return fuzzy_candidates
-
-        # Build word position spans
-        word_spans = []
-        curr = 0
-        for w in words:
-            start = lower_text.find(w, curr)
-            end = start + len(w)
-            word_spans.append((w, start, end))
-            curr = end
-
-        # Search candidates in registry (aliases of length >= 4)
-        target_names = []
-        for brand in self.registry.all_brands():
-            names = [brand.canonical_name.lower()] + [a for a in brand.aliases if len(a) >= 4]
-            for name in names:
-                target_names.append((name, brand.brand_id, name in brand.get_ambiguous_map()))
-
-        # Check n-grams up to 3 words
-        for n in [1, 2, 3]:
-            for i in range(len(word_spans) - n + 1):
-                ngram_words = [word_spans[k][0] for k in range(i, i + n)]
-                ngram_str = " ".join(ngram_words)
-                start_char = word_spans[i][1]
-                end_char = word_spans[i + n - 1][2]
-                span = (start_char, end_char)
-
-                # Skip if already matched exactly
-                if any(start_char >= o[0] and end_char <= o[1] for o in occupied_spans):
-                    continue
-
-                for target, brand_id, is_amb in target_names:
-                    # Length difference threshold filter
-                    if abs(len(ngram_str) - len(target)) > 3:
-                        continue
-
-                    if HAS_RAPIDFUZZ:
-                        sim = fuzz.ratio(ngram_str, target) / 100.0
-                    else:
-                        sim = levenshtein_similarity(ngram_str, target)
-
-                    if 0.82 <= sim < 1.0:  # < 1.0 because 1.0 is handled by exact match
-                        fuzzy_candidates.append(
-                            CandidateMention(
-                                brand_id=brand_id,
-                                matched_text=ngram_str,
-                                span=span,
-                                tier="fuzzy",
-                                pattern_type="alias_typo",
-                                similarity=sim,
-                                is_ambiguous=is_amb,
-                            )
-                        )
-                        occupied_spans.add(span)
-                        break
-
-        return fuzzy_candidates
 
     def generate_tier4_ner(
         self, display_text: str, existing_candidates: List[CandidateMention]
@@ -456,29 +358,23 @@ class CandidateGenerator:
     def generate_candidates(
         self, display_text: str, lower_text: str, post_dict: Optional[Dict[str, Any]] = None
     ) -> List[CandidateMention]:
-        """Run all 4 tiers in cascade order.
+        """Run text-based candidate generation tiers in cascade order.
 
         Parameters
         ----------
         display_text:
             Original (non-lowercased) post text — needed for NER and org-prefix regex.
         lower_text:
-            Lowercased, normalized text — used by Tier 2 and Tier 3.
+            Lowercased, normalized text — used by Exact and Fuzzy matching.
         post_dict:
-            Optional raw post metadata dict (URL) for Tier 1 domain matching.
+            Unused optional metadata dict kept for backward-compatible call sites.
         """
-        post_dict = post_dict or {}
+        _ = post_dict
 
-        # Tier 1: Metadata (optional)
-        t1 = self.generate_tier1_metadata(post_dict) if self.enable_tier1 else []
+        # Exact matching (Aho-Corasick)
+        t_exact = self.generate_tier2_exact(lower_text)
 
-        # Tier 2: Exact matching
-        t2 = self.generate_tier2_exact(lower_text)
+        # XLM-RoBERTa NER (with heuristic fallback)
+        t_ner = self.generate_tier4_ner(display_text, t_exact)
 
-        # Tier 3: Fuzzy matching
-        t3 = self.generate_tier3_fuzzy(lower_text, t2)
-
-        # Tier 4: XLM-RoBERTa NER (with heuristic fallback)
-        t4 = self.generate_tier4_ner(display_text, t2 + t3)
-
-        return t1 + t2 + t3 + t4
+        return t_exact + t_ner
