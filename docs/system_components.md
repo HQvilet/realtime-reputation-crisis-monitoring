@@ -75,7 +75,7 @@ flowchart TD
 ### 2.1. Thành Phần 1: Lớp Thu Thập Dữ Liệu (Ingestion Layer)
 - **Thành phần:** Mô-đun thu thập và chuẩn hóa dữ liệu mạng xã hội & báo chí
 - **Chức năng:**
-  - Định kỳ truy vấn các Apify Actor chuyên dụng cho từng nền tảng: Facebook (Fanpage & Group công khai), TikTok, YouTube (kênh video & Shorts), Threads, X/Twitter và Google News RSS.
+  - Định kỳ truy vấn các Apify Actor và nguồn thu thập chuyên dụng cho từng nền tảng: Facebook (Fanpage & Group công khai), Reddit, Threads, X/Twitter và Google News RSS.
   - Thu thập các trường cơ sở: `post_id`, `text`, `platform`, `url`, `created_at`, `scraped_at`, cùng bộ ba tương tác `likes`, `comments`, `shares`.
   - Tích hợp lớp **Schema Adapter** để kiểm tra tính hợp lệ của dữ liệu trước khi đẩy vào Message Broker:
     - Nếu trường `followers` bị `null` (do quyền riêng tư của tài khoản hoặc quét trong Group) $\rightarrow$ gán mặc định `null`.

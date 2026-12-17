@@ -6,7 +6,7 @@
 
 ## 📌 Giới Thiệu Tổng Quan
 
-Hệ thống **Real-Time Reputation & Crisis Monitoring** được thiết kế để tự động thu thập, chuẩn hóa, phân tích sắc thái cảm xúc, nhận diện thương hiệu mục tiêu và phát hiện sớm các nguy cơ khủng hoảng danh tiếng cho doanh nghiệp từ các luồng thảo luận công khai (Facebook, TikTok, YouTube, Threads, X/Twitter, Google News, báo chí trực tuyến).
+Hệ thống **Real-Time Reputation & Crisis Monitoring** được thiết kế để tự động thu thập, chuẩn hóa, phân tích sắc thái cảm xúc, nhận diện thương hiệu mục tiêu và phát hiện sớm các nguy cơ khủng hoảng danh tiếng cho doanh nghiệp từ các luồng thảo luận công khai (Facebook, Reddit, Threads, X/Twitter, Google News, báo chí trực tuyến).
 
 Hệ thống kết hợp sức mạnh của kiến trúc xử lý dữ liệu lớn thời gian thực (**Apache Kafka**, **PySpark Structured Streaming**, **TimescaleDB / PostgreSQL**, **Streamlit**) cùng với mô hình học sâu xử lý ngôn ngữ tự nhiên đa ngôn ngữ (**XLM-RoBERTa** đa nhiệm tối ưu với **ONNX int8**).
 
