@@ -339,27 +339,33 @@ def fetch_aspect_distribution(
     limit: int = 24,
 ) -> List[Dict[str, Any]]:
     where_sql, params = _build_filters(brand_id=brand_id, since=since)
-    with conn.cursor() as cur:
-        cur.execute(
-            f"""
-            SELECT
-                elem->>'aspect' AS aspect_label,
-                COALESCE(elem->>'sentiment', 'neutral') AS sentiment,
-                COUNT(*)::int AS cnt
-            FROM posts_scored ps,
-                 LATERAL jsonb_array_elements(COALESCE(ps.aspects, '[]'::jsonb)) AS elem
-            {where_sql}
-            GROUP BY elem->>'aspect', COALESCE(elem->>'sentiment', 'neutral')
-            ORDER BY cnt DESC
-            LIMIT %s;
-            """,
-            tuple([*params, limit]),
-        )
-        return [
-            {"aspect": str(r[0]), "sentiment": str(r[1]), "count": int(r[2] or 0)}
-            for r in cur.fetchall()
-            if r[0]
-        ]
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    elem->>'aspect' AS aspect_label,
+                    COALESCE(elem->>'sentiment', 'neutral') AS sentiment,
+                    COUNT(*)::int AS cnt
+                FROM posts_scored ps,
+                     LATERAL jsonb_array_elements(COALESCE(ps.aspects, '[]'::jsonb)) AS elem
+                {where_sql}
+                GROUP BY elem->>'aspect', COALESCE(elem->>'sentiment', 'neutral')
+                ORDER BY cnt DESC
+                LIMIT %s;
+                """,
+                tuple([*params, limit]),
+            )
+            return [
+                {"aspect": str(r[0]), "sentiment": str(r[1]), "count": int(r[2] or 0)}
+                for r in cur.fetchall()
+                if r[0]
+            ]
+    except Exception:
+        rollback = getattr(conn, "rollback", None)
+        if callable(rollback):
+            rollback()
+        return []
 
 
 def fetch_topic_distribution(
