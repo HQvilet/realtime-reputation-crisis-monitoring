@@ -42,7 +42,6 @@ class EntityDisambiguator:
 
     # Base confidence priors by match tier and pattern type
     BASE_SCORES: Dict[str, float] = {
-        "metadata_query": 0.98,
         "metadata_domain": 1.0,
         "exact_canonical": 0.95,
         "exact_product": 0.90,
@@ -103,13 +102,8 @@ class EntityDisambiguator:
     ) -> Tuple[float, List[str], LinkingStatus]:
         """Compute final link_confidence [0.0 - 1.0] and decision status."""
         # Base score from tier and pattern
-        if candidate.tier == "metadata" and candidate.pattern_type == "query":
-            # If query keyword brand has text mentions in document, give full confidence; otherwise discard
-            has_text_mention = total_brand_mentions > 1  # count includes the query candidate itself
-            base = 0.95 if has_text_mention else 0.40
-        else:
-            score_key = f"{candidate.tier}_{candidate.pattern_type}"
-            base = self.BASE_SCORES.get(score_key, 0.75)
+        score_key = f"{candidate.tier}_{candidate.pattern_type}"
+        base = self.BASE_SCORES.get(score_key, 0.75)
 
         # Apply fuzzy similarity multiplier if fuzzy match
         if candidate.tier == "fuzzy":

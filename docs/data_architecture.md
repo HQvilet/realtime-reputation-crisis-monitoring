@@ -53,7 +53,6 @@ Message được tuần tự hóa dưới định dạng UTF-8 JSON:
   "likes": 420,
   "comments": 156,
   "shares": 89,
-  "brand_query": "VinFast",
   "lang": "vi",
   "created_at": "2026-11-29T14:30:00Z",
   "scraped_at": "2026-11-29T14:32:15Z",
@@ -110,7 +109,6 @@ erDiagram
         string author_id
         string author_name
         string lang
-        string brand_query
         timestamptz created_at
         timestamptz scraped_at
         boolean is_truncated
@@ -317,7 +315,8 @@ Các thành phần được cắt về miền $[0, 1]$:
   $$A_{\text{vol}} = \text{clip}\left(\frac{\text{volume\_zscore}}{5},\, 0,\, 1\right)$$
   Với $\text{volume\_zscore} = \frac{V - \mu_{\text{vol}}}{\sigma_{\text{vol}}}$ so với đường cơ sở cùng khung giờ trong 14 ngày.
 - **Gia tăng tỷ lệ tiêu cực ($A_{\text{neg}}$):**
-  $$A_{\text{neg}} = \text{clip}\left(\frac{\text{neg\_share} - \mu_{\text{neg}}}{3 \cdot \sigma_{\text{neg}}},\, 0,\, 1\right)$$
+  $$A_{\text{neg}} = \text{clip}\left(\frac{\widetilde{\text{neg\_share}} - \mu_{\text{neg}}}{3 \cdot \sigma_{\text{neg}}},\, 0,\, 1\right), \quad \widetilde{\text{neg\_share}} = \frac{V \cdot \text{neg\_share} + 3 \cdot \mu_{\text{neg}}}{V + 3}$$
+  *(Làm mượt Laplace với trọng số tiên nghiệm $m=3$ giúp tránh 1 bài tiêu cực đơn lẻ có `neg_share = 1/1 = 100%` kích hoạt báo động giả.)*
 - **Mức độ bài viết nguy hiểm nghiêm trọng ($A_{\text{crit}}$):**
   $$A_{\text{crit}} = \text{clip}\left(\frac{n\_\text{high}}{5} + 0.2 \cdot \mathbb{I}(\max(CRS) \ge 85),\, 0,\, 1\right)$$
   Với $n\_\text{high}$ là số lượng bài viết có $CRS \ge 70$ trong cửa sổ, và $\mathbb{I}(\cdot)$ là hàm chỉ thị bài viết khẩn cấp.
@@ -333,7 +332,7 @@ Hệ thống thống nhất sử dụng thang đo 5 mức cho cả $CRS$ và $BC
 
 | Cấp độ | Điểm số | Trạng thái | Hành động đề xuất | Thời hạn phản hồi (SLA) | Kênh thông báo |
 |:---:|:---:|:---|:---|:---:|:---|
-| **0** | $0 - 24$ | **Bình thường (Normal)** | Theo dõi tự động, ghi nhận số liệu thống kê. | Không áp dụng | Dashboard Grafana |
+| **0** | $0 - 24$ | **Bình thường (Normal)** | Theo dõi tự động, ghi nhận số liệu thống kê. | Không áp dụng | Streamlit Dashboard |
 | **1** | $25 - 49$ | **Theo dõi (Watch)** | Đưa vào danh sách giám sát; chuyên viên kiểm tra khi giao ca. | Trong ngày làm việc | Dashboard, Email tổng hợp |
 | **2** | $50 - 69$ | **Nguy cơ cao (Notice)** | Chuyên viên truyền thông vào xem chi tiết bài viết, chuẩn bị thông điệp phản hồi mẫu. | **60 phút** | Slack / Telegram kênh trực |
 | **3** | $70 - 84$ | **Nghiêm trọng (Critical)** | Kích hoạt Đội phản ứng khủng hoảng; kiểm chứng tính xác thực sự việc; chuẩn bị thông cáo báo chí. | **15 phút** | Slack, Telegram, SMS người trực |

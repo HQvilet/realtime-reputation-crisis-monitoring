@@ -568,16 +568,19 @@ class PostAnalyzer:
 
 def _linked_without_entities(payload: Mapping[str, Any]) -> Dict[str, Any]:
     """Minimal row used by the CLI when entity linking is disabled."""
+    from src.streaming.spark_job import _coerce_author_field
+
     return {
         "post_id": payload["post_id"],
         "platform": payload["platform"],
         "url": payload.get("url") or "",
         "text": payload["text"],
         "clean_text": payload["text"],
-        "author_id": payload.get("author_id"),
-        "author_name": payload.get("author_name"),
+        "author_id": _coerce_author_field(payload.get("author_id"), "id", "userName", "username"),
+        "author_name": _coerce_author_field(
+            payload.get("author_name"), "name", "userName", "username", "id"
+        ),
         "lang": payload.get("lang") or "vi",
-        "brand_query": payload.get("brand_query") or "",
         "created_at": payload["created_at"],
         "scraped_at": payload["scraped_at"],
         "is_truncated": bool(payload.get("is_truncated", False)),

@@ -7,6 +7,7 @@ import threading
 import time
 
 from src.ingestion.adapters import SourceAdapter
+from src.ingestion.archive import JsonlArchiveWriter
 from src.ingestion.brand_queries import apply_brand_queries_to_config, build_brand_queries
 from src.ingestion.service import (
     IngestionService,
@@ -48,7 +49,7 @@ def test_apply_brand_queries_to_reddit_and_apify_configs():
         {"name": "fb", "type": "apify", "platform": "facebook", "actor_input": {"resultsLimit": 30}},
         ["VinFast", "Shopee"],
     )
-    assert fb_cfg["actor_input"]["searchQueries"] == ["VinFast", "Shopee"]
+    assert fb_cfg["actor_input"]["categories"] == ["VinFast", "Shopee"]
 
 
 def test_load_sources_resolves_dynamic_queries_from_db(monkeypatch):
@@ -88,17 +89,20 @@ def test_load_sources_resolves_dynamic_queries_from_db(monkeypatch):
     assert '"VinFast"' in tw_adapter.actor_input["searchTerms"][0]
 
 
-class _SlowAdapter(SourceAdapter):
-    def __init__(self, name: str, delay: float, done_event: threading.Event):
+class _OrderedAdapter(SourceAdapter):
+    def __init__(self, name: str, log: list[str], stop_after: int, svc_ref: list):
         self.name = name
         self.platform = "test"
-        self.brand_query = None
-        self.delay = delay
-        self.done_event = done_event
+        self.log = log
+        self.stop_after = stop_after
+        self.svc_ref = svc_ref
 
     def fetch_records(self):
-        time.sleep(self.delay)
-        self.done_event.set()
+        self.log.append(f"start:{self.name}")
+        time.sleep(0.01)
+        self.log.append(f"end:{self.name}")
+        if len(self.log) >= self.stop_after:
+            self.svc_ref[0].stop()
         return []
 
 
@@ -110,22 +114,27 @@ class _DummyPublisher:
         return True
 
 
-def test_ingestion_service_runs_sources_in_parallel():
-    fast_done = threading.Event()
-    slow_done = threading.Event()
-    slow = _SlowAdapter("slow", 0.5, slow_done)
-    fast = _SlowAdapter("fast", 0.01, fast_done)
+def test_ingestion_service_runs_sources_sequentially_and_continuously():
+    events: list[str] = []
+    svc_ref: list[IngestionService] = []
+    # 2 sources x 2 events/source x 2 full cycles = 8 events
+    first = _OrderedAdapter("first", events, 8, svc_ref)
+    second = _OrderedAdapter("second", events, 8, svc_ref)
 
-    svc = IngestionService(sources=[(slow, 60), (fast, 60)], publisher=_DummyPublisher())
-    t = threading.Thread(target=svc.run_forever, daemon=True)
-    t.start()
-    try:
-        # Fast source must finish long before the 0.5s slow source completes.
-        assert fast_done.wait(timeout=0.25) is True
-        assert slow_done.is_set() is False
-    finally:
-        svc.stop()
-        t.join(timeout=2.0)
+    svc = IngestionService(sources=[(first, 0), (second, 0)], publisher=_DummyPublisher())
+    svc_ref.append(svc)
+    svc.run_forever()
+
+    assert events == [
+        "start:first",
+        "end:first",
+        "start:second",
+        "end:second",
+        "start:first",
+        "end:first",
+        "start:second",
+        "end:second",
+    ]
 
 
 def test_load_sources_from_file_and_skips_disabled(tmp_path):
@@ -192,3 +201,55 @@ def test_resolve_sources_config_prefers_file_and_falls_back_to_inline(tmp_path):
 
     fallback = resolve_sources_config(tmp_path / "missing.json", inline)
     assert [a.name for a, _ in fallback] == ["from-inline"]
+
+
+class _StaticAdapter(SourceAdapter):
+    def __init__(self, name: str, platform: str, records):
+        self.name = name
+        self.platform = platform
+        self._records = list(records)
+
+    def fetch_records(self):
+        return list(self._records)
+
+
+def test_ingestion_service_archives_crawled_records_in_parallel(tmp_path):
+    raw_items = [
+        {
+            "postId": "fb-1",
+            "postUrl": "https://facebook.com/p/1",
+            "text": "VinFast VF8 cập nhật phần mềm mới",
+            "time": "2026-12-17T04:00:00Z",
+            "likes": 12,
+        }
+    ]
+    adapter = _StaticAdapter("facebook-brand-search", "facebook", raw_items)
+    archive = JsonlArchiveWriter(tmp_path / "archive", mode="normalized")
+    svc = IngestionService(
+        sources=[(adapter, 60)],
+        publisher=_DummyPublisher(),
+        archive=archive,
+    )
+
+    stats = svc.run_source_once(adapter)
+
+    assert stats["fetched"] == 1
+    assert stats["published"] == 1
+    assert stats["archived"] == 1
+    files = list((tmp_path / "archive").glob("facebook-brand-search_*.jsonl"))
+    assert len(files) == 1
+    saved = json.loads(files[0].read_text(encoding="utf-8").strip())
+    assert saved["post_id"] == "fb-1"
+    assert saved["platform"] == "facebook"
+    assert saved["likes"] == 12
+
+
+def test_jsonl_archive_writer_raw_mode_preserves_original_item(tmp_path):
+    writer = JsonlArchiveWriter(tmp_path, mode="raw")
+    dest = writer.write(
+        "apify-fb",
+        normalized={"post_id": "1"},
+        raw={"postId": "1", "extraField": "keep-me"},
+    )
+    saved = json.loads(dest.read_text(encoding="utf-8").strip())
+    assert saved == {"postId": "1", "extraField": "keep-me"}

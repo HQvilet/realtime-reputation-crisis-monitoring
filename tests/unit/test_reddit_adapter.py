@@ -59,7 +59,6 @@ def test_reddit_adapter_fetches_subreddit_and_search_with_dedup(monkeypatch):
         {
             "name": "reddit-free",
             "type": "reddit",
-            "brand_query": "VinFast",
             "subreddits": ["r/VinFastComm"],
             "queries": ["VinFast"],
             "limit": 25,
@@ -78,7 +77,6 @@ def test_reddit_adapter_fetches_subreddit_and_search_with_dedup(monkeypatch):
         items[0],
         source_name=adapter.name,
         platform=adapter.platform,
-        brand_query=adapter.brand_query,
     )
     assert normalized["post_id"] == "abc123"
     assert normalized["platform"] == "reddit"

@@ -1,1 +1,1 @@
-"""Dashboard data and Grafana-related integration."""
+"""Streamlit realtime monitoring dashboard package."""

@@ -31,9 +31,9 @@ Quy trình nhận diện và liên kết thực thể được thiết kế theo
 
 ```mermaid
 flowchart TD
-    RAW["Bài viết thô từ Kafka<br/>(post_id, text, brand_query, url)"] --> STEP1["1. Chuẩn Hóa Văn Bản (TextNormalizer)<br/>- Unicode NFC, làm sạch URL/Email<br/>- Tách hashtag (#ShopeeLuaDao -> Shopee Lừa Đảo)<br/>- Rút gọn ký tự lặp, giải mã teencode, chuẩn hóa không dấu"]
+    RAW["Bài viết thô từ Kafka<br/>(post_id, text, url)"] --> STEP1["1. Chuẩn Hóa Văn Bản (TextNormalizer)<br/>- Unicode NFC, làm sạch URL/Email<br/>- Tách hashtag (#ShopeeLuaDao -> Shopee Lừa Đảo)<br/>- Rút gọn ký tự lặp, giải mã teencode, chuẩn hóa không dấu"]
 
-    STEP1 --> STEP2["2. Sinh Ứng Viên 4 Tầng (CandidateGenerator)<br/>- Tier 1: Metadata (URL domain, brand_query)<br/>- Tier 2: Exact Matching (Aho-Corasick O(N))<br/>- Tier 3: Fuzzy Matching (Levenshtein / RapidFuzz)<br/>- Tier 4: Heuristics / NER (tiền tố tổ chức)"]
+    STEP1 --> STEP2["2. Sinh Ứng Viên 4 Tầng (CandidateGenerator)<br/>- Tier 1: Metadata (URL domain)<br/>- Tier 2: Exact Matching (Aho-Corasick O(N))<br/>- Tier 3: Fuzzy Matching (Levenshtein / RapidFuzz)<br/>- Tier 4: Heuristics / NER (tiền tố tổ chức)"]
 
     STEP2 --> STEP3["3. Khử Nhập Nhằng Ngữ Cảnh (EntityDisambiguator)<br/>- Cắt cửa sổ ngữ cảnh +/- 80 ký tự<br/>- Khớp từ khóa chỉ dẫn (Contextual Cues)<br/>- Tính link_confidence & Phân ngưỡng 3 mức"]
 
@@ -54,7 +54,7 @@ flowchart TD
 ### 3.1. Tầng 1: Tiền Xử Lý & Chuẩn Hóa Văn Bản (`TextNormalizer`)
 - **Thành phần:** Bộ chuẩn hóa văn bản đa ngữ (TextNormalizer)
 - **Đầu ra:** Trả về cặp `(display_clean_text, normalized_lower_text)`:
-  - `display_clean_text`: Giữ nguyên chữ hoa/thường phục vụ hiển thị trên Grafana và gán nhãn thực thể.
+  - `display_clean_text`: Giữ nguyên chữ hoa/thường phục vụ hiển thị trên Streamlit Dashboard và gán nhãn thực thể.
   - `normalized_lower_text`: Chuyển chữ thường, đã bung teencode phục vụ so khớp từ vựng.
 
 #### Các bước chuẩn hóa cụ thể:
@@ -121,7 +121,7 @@ class BrandEntity:
 
 | Tầng (Tier) | Thuật Toán Sử Dụng | Mẫu So Khớp | Độ Phức Tạp | Độ Tin Cậy Tiên Nghiệm |
 |:---|:---|:---|:---:|:---:|
-| **Tier 1: Metadata** | So khớp khóa trực tiếp | `brand_query` từ API cào hoặc Tên miền URL | $O(1)$ | $0.98 - 1.00$ |
+| **Tier 1: Metadata** | So khớp khóa trực tiếp | Tên miền URL chính thức (`domains`) | $O(1)$ | $1.00$ |
 | **Tier 2: Exact** | Cây tự động **Aho-Corasick** | Quét toàn bộ từ khóa tên chuẩn, alias, sản phẩm | $O(N + M)$ | $0.82 - 0.95$ |
 | **Tier 3: Fuzzy** | Thuật toán **Levenshtein / RapidFuzz** | Trượt cửa sổ n-grams phát hiện gõ sai chính tả | $O(K \cdot L)$ | $0.70 - 0.75$ |
 | **Tier 4: Heuristic** | Mẫu Regex cấu trúc tổ chức | Bắt cụm danh từ có tiền tố *hãng, công ty, ứng dụng...* | $O(N)$ | $0.80 - 0.85$ |
@@ -158,7 +158,7 @@ Trong đó:
 2. **Điểm điều chỉnh ngữ cảnh ($\Delta_{\text{cues}}$):**
    - Đối với từ nhập nhằng: Nếu tìm thấy đủ từ gợi ý ngữ cảnh (`contextual_cues`): $+0.40$; nếu không có từ gợi ý nào: $-0.20$.
 3. **Điểm hỗ trợ siêu dữ liệu ($\Delta_{\text{meta}}$):**
-   - Nếu `brand_query` hoặc Domain trùng khớp với thương hiệu đang xét: $+0.15$.
+   - Nếu Domain URL trùng khớp với thương hiệu đang xét: $+0.10$.
 4. **Điểm tần suất xuất hiện ($\Delta_{\text{freq}}$):**
    - Nếu thương hiệu xuất hiện nhiều lần trong bài: $+0.05$.
 
@@ -177,7 +177,7 @@ Trong đó:
 
 #### Giải pháp kỹ thuật:
 1. **Phân định vai trò thương hiệu (`assign_roles`):**
-   - `primary`: Thương hiệu chính của bài viết (dựa trên tần suất nhắc đến nhiều nhất, xuất hiện đầu tiên, hoặc chỉ định qua `brand_query`).
+   - `primary`: Thương hiệu chính của bài viết (dựa trên tần suất nhắc đến nhiều nhất, ưu tiên xuất hiện đầu tiên trong văn bản).
    - `competitor`: Thương hiệu đối thủ hoặc bên thứ hai được đem ra đối chiếu.
 2. **Bọc thẻ thực thể mục tiêu (`format_target_text`):**
    - Bao quanh các vị trí xuất hiện của thực thể mục tiêu bằng cặp token đặc biệt `[E]` và `[/E]`.

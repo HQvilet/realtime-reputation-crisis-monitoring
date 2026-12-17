@@ -50,7 +50,6 @@ def test_pipeline_multi_brand_article(pipeline):
     post = {
         "post_id": "test_multi_01",
         "text": "Tài xế Grab biểu tình chuyển sang chạy cho Be vì mức chiết khấu quá cao",
-        "brand_query": "Grab",
     }
     result = pipeline.link_entities(post)
 

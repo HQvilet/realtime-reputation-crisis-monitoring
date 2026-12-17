@@ -15,12 +15,14 @@ def build_brand_queries(
     brands: Sequence[Mapping[str, Any]],
     *,
     query_mode: str = "brand_name",
-    max_queries: int = 20,
+    max_queries: int = 0,
 ) -> List[str]:
-    """Build search query strings from active ``brand_registry`` rows."""
+    """Build search query strings from active ``brand_registry`` canonical names."""
     mode = (query_mode or "brand_name").strip().lower()
     if mode not in {"brand_name", "brand_crisis"}:
-        raise ValueError(f"Unsupported query_mode {query_mode!r}; expected 'brand_name' or 'brand_crisis'")
+        raise ValueError(
+            f"Unsupported query_mode {query_mode!r}; expected 'brand_name' or 'brand_crisis'"
+        )
 
     queries: List[str] = []
     for brand in brands:
@@ -44,7 +46,7 @@ def build_brand_queries(
 def load_active_brand_queries(
     *,
     query_mode: str = "brand_name",
-    max_queries: int = 20,
+    max_queries: int = 0,
 ) -> List[str]:
     """Fetch active brands from PostgreSQL and return generated queries."""
     from src.storage.repositories import BrandRegistryRepository
@@ -72,7 +74,10 @@ def apply_brand_queries_to_config(
         if "searchTerms" in actor_input or platform in {"twitter", "x"}:
             existing = [str(q).strip() for q in (actor_input.get("searchTerms") or ()) if str(q).strip()]
             actor_input["searchTerms"] = list(dict.fromkeys([*existing, *queries]))
-        elif "searchQueries" in actor_input or platform == "facebook":
+        elif "categories" in actor_input or (platform == "facebook" and "searchQueries" not in actor_input):
+            existing = [str(q).strip() for q in (actor_input.get("categories") or ()) if str(q).strip()]
+            actor_input["categories"] = list(dict.fromkeys([*existing, *queries]))
+        elif "searchQueries" in actor_input:
             existing = [str(q).strip() for q in (actor_input.get("searchQueries") or ()) if str(q).strip()]
             actor_input["searchQueries"] = list(dict.fromkeys([*existing, *queries]))
         elif "searches" in actor_input or platform == "reddit":

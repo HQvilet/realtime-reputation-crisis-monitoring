@@ -21,6 +21,22 @@ def _first(record: Mapping[str, Any], *keys: str, default: Any = None) -> Any:
     return default
 
 
+def _text_field(value: Any, *nested_keys: str) -> str | None:
+    """Coerce a scalar or nested dict field (e.g. Facebook pageName/author) to str | None."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, Mapping):
+        for key in nested_keys:
+            nested = value.get(key)
+            if isinstance(nested, str) and nested.strip():
+                return nested.strip()
+            if isinstance(nested, (int, float)):
+                return str(nested)
+        return None
+    text = str(value).strip()
+    return text or None
+
+
 def _integer(value: Any, default: int = 0) -> int:
     try:
         return max(0, int(value)) if value is not None else default
@@ -99,7 +115,7 @@ def _extract_url(raw: Mapping[str, Any]) -> str:
 
 def normalize_record(
     raw: Mapping[str, Any], *, source_name: str, platform: str,
-    brand_query: str | None = None, now: datetime | None = None,
+    now: datetime | None = None,
 ) -> Dict[str, Any]:
     """Convert a crawler-specific item to the raw_mentions JSON contract."""
     scraped = now or datetime.now(timezone.utc)
@@ -162,31 +178,42 @@ def normalize_record(
         "platform": str(_first(raw, "platform", "sourcePlatform", default=platform)).lower(),
         "url": url,
         "text": text,
-        "author_id": _first(
-            raw,
-            "author_id",
-            "authorId",
-            default=_first(
-                author,
-                "id",
-                "userName",
-                "username",
-                default=_first(user, "id", default=author_str),
+        "author_id": _text_field(
+            _first(
+                raw,
+                "author_id",
+                "authorId",
+                default=_first(
+                    author,
+                    "id",
+                    "userName",
+                    "username",
+                    default=_first(user, "id", default=author_str),
+                ),
             ),
-        ),
-        "author_name": _first(
-            raw,
-            "author_name",
-            "authorName",
-            "pageName",
+            "id",
+            "userName",
             "username",
-            default=_first(
-                author,
-                "name",
-                "userName",
+        ),
+        "author_name": _text_field(
+            _first(
+                raw,
+                "author_name",
+                "authorName",
+                "pageName",
                 "username",
-                default=_first(user, "name", default=author_str),
+                default=_first(
+                    author,
+                    "name",
+                    "userName",
+                    "username",
+                    default=_first(user, "name", default=author_str),
+                ),
             ),
+            "name",
+            "userName",
+            "username",
+            "id",
         ),
         "followers": followers,
         "verified": _boolean(verified_raw),
@@ -197,7 +224,6 @@ def normalize_record(
             _first(raw, "comments", "commentsCount", "replyCount", "numberOfComments", "num_comments")
         ),
         "shares": shares_total,
-        "brand_query": brand_query if brand_query is not None else _first(raw, "brand_query", "brandQuery", default=""),
         "lang": str(_first(raw, "lang", "language", default="vi")),
         "created_at": _timestamp(
             _first(raw, "created_at", "createdAt", "publishedAt", "timestamp", "time", "created_utc"),

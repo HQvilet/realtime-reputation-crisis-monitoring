@@ -72,11 +72,11 @@ class RawPostsRepository:
         query = """
         INSERT INTO raw_posts (
             post_id, platform, url, text, clean_text,
-            author_id, author_name, lang, brand_query,
+            author_id, author_name, lang,
             created_at, scraped_at, is_truncated
         ) VALUES (
             %(post_id)s, %(platform)s, %(url)s, %(text)s, %(clean_text)s,
-            %(author_id)s, %(author_name)s, %(lang)s, %(brand_query)s,
+            %(author_id)s, %(author_name)s, %(lang)s,
             %(created_at)s, %(scraped_at)s, %(is_truncated)s
         )
         ON CONFLICT (post_id) DO UPDATE SET
@@ -174,7 +174,7 @@ class PostsScoredRepository:
     def get_high_risk_posts(
         brand_id: str, limit: int = 20, min_crs: float = 70.0
     ) -> List[Dict[str, Any]]:
-        """Retrieve highest risk posts for Grafana panel 'Bài rủi ro cao nhất (60 phút)'."""
+        """Retrieve highest risk posts for the Streamlit dashboard."""
         query = """
         SELECT post_id, brand_id, created_at, role, neg_prob, crs, url, platform, lang, crisis_type
         FROM posts_scored

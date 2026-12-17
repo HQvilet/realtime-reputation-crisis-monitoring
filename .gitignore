@@ -68,6 +68,7 @@ data/ingestion/*.sqlite3
 data/ingestion/*.sqlite3-*
 data/samples/*.offset.json
 data/raw/*.offset.json
+data/raw/archive/
 data/checkpoints/
 spark-warehouse/
 metastore_db/

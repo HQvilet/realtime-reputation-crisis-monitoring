@@ -6,11 +6,13 @@
     "platform": "facebook",
     "use_brand_registry": true,
     "query_mode": "brand_name",
-    "max_brand_queries": 10,
+    "max_brand_queries": 0,
     "interval_seconds": 900,
+    "enabled": false,
     "actor_input": {
-      "searchQueries": [],
+      "categories": [],
       "searchType": "posts",
+      "locations": ["Vietnam"],
       "resultsLimit": 30
     }
   },
@@ -23,8 +25,10 @@
     "query_mode": "brand_name",
     "max_brand_queries": 10,
     "interval_seconds": 600,
+    "enable": false,
     "actor_input": {
       "searchTerms": [],
+      "tweetLanguage": "vi",
       "maxItems": 50,
       "sort": "Latest"
     }
@@ -40,7 +44,9 @@
     "queries": [],
     "sort": "new",
     "limit": 25,
+    "enable": false,
     "interval_seconds": 600
+    
   },
   {
     "name": "reddit-brand-search-apify",
@@ -51,6 +57,7 @@
     "query_mode": "brand_name",
     "max_brand_queries": 10,
     "interval_seconds": 900,
+    "enable": false,
     "actor_input": {
       "searches": [],
       "maxItems": 40,

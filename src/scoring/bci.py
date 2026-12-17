@@ -38,6 +38,9 @@ DEFAULT_WINDOW_SIZES: Tuple[str, ...] = ("5m", "15m", "60m", "24h")
 HIGH_RISK_CRS_THRESHOLD = 70.0
 EMERGENCY_CRS_THRESHOLD = 85.0
 NEGATIVE_PROB_THRESHOLD = 0.50
+# Bayesian / Laplace pseudo-count pulling low-volume neg_share toward baseline mean_neg
+# so a single isolated negative post (1/1 = 100%) does not falsely trigger Watch level.
+NEG_SHARE_PRIOR_WEIGHT = 3.0
 
 
 def _clip(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
@@ -127,7 +130,10 @@ def compute_bci(
     std_neg = max(float(base.std_neg), 0.05)
 
     volume_zscore = (float(volume) - float(base.mean_vol)) / std_vol
-    neg_zscore = (float(neg_share) - float(base.mean_neg)) / std_neg
+    smoothed_neg_share = (
+        float(volume) * float(neg_share) + NEG_SHARE_PRIOR_WEIGHT * float(base.mean_neg)
+    ) / (float(volume) + NEG_SHARE_PRIOR_WEIGHT)
+    neg_zscore = (smoothed_neg_share - float(base.mean_neg)) / std_neg
 
     a_vol = _clip(volume_zscore / 5.0)
     a_neg = _clip(neg_zscore / 3.0)

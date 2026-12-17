@@ -148,7 +148,6 @@ class SourceAdapter(ABC):
 
     name: str
     platform: str
-    brand_query: str | None
 
     @abstractmethod
     def fetch_records(self) -> Iterable[Mapping[str, Any]]:
@@ -167,7 +166,7 @@ class ApifyAdapter(SourceAdapter):
         token: str | None = None,
         token_pool: ApifyTokenPool | None = None,
         actor_input: Mapping[str, Any] | None = None,
-        brand_query: str | None = None,
+        split_queries: bool = False,
         wait_for_finish_seconds: int = 300,
         request_timeout_seconds: int = 330,
     ):
@@ -185,7 +184,7 @@ class ApifyAdapter(SourceAdapter):
         self.actor_id = actor_id
         self.platform = platform
         self.actor_input = dict(actor_input or {})
-        self.brand_query = brand_query
+        self.split_queries = bool(split_queries)
         self.wait_for_finish_seconds = max(0, min(wait_for_finish_seconds, 300))
         self.request_timeout_seconds = max(1, request_timeout_seconds)
 
@@ -224,18 +223,35 @@ class ApifyAdapter(SourceAdapter):
             "All Apify API tokens failed due to quota or rate-limit errors"
         )
 
-    def fetch_records(self) -> Iterable[Mapping[str, Any]]:
+    _QUERY_LIST_FIELDS = ("categories", "searchQueries", "searchTerms", "searches", "queries")
+
+    def _run_actor_once(self, actor_input: Mapping[str, Any]) -> Iterable[Mapping[str, Any]]:
         actor_path = quote(self.actor_id, safe="")
         run_url = (
             f"https://api.apify.com/v2/acts/{actor_path}/runs?"
             + urlencode({"waitForFinish": self.wait_for_finish_seconds})
         )
-        run = self._request_json(run_url, body=json.dumps(self.actor_input).encode("utf-8"))
+        logger.info(
+            "[%s] Starting Apify actor=%s platform=%s input=%s",
+            self.name,
+            self.actor_id,
+            self.platform,
+            json.dumps(dict(actor_input), ensure_ascii=False),
+        )
+        run = self._request_json(run_url, body=json.dumps(dict(actor_input)).encode("utf-8"))
         run_data = run.get("data", {})
+        run_id = run_data.get("id")
         status = run_data.get("status")
+        dataset_id = run_data.get("defaultDatasetId")
+        logger.info(
+            "[%s] Apify run finished: run_id=%s status=%s dataset_id=%s",
+            self.name,
+            run_id,
+            status,
+            dataset_id,
+        )
         if status != "SUCCEEDED":
             raise RuntimeError(f"Apify Actor {self.actor_id} ended with status {status!r}")
-        dataset_id = run_data.get("defaultDatasetId")
         if not dataset_id:
             return []
 
@@ -247,20 +263,70 @@ class ApifyAdapter(SourceAdapter):
             items = self._request_json(items_url)
             if not isinstance(items, list):
                 raise RuntimeError("Apify dataset response was not a JSON array")
-            yield from items
+            logger.info(
+                "[%s] Fetched %d items from Apify dataset=%s (offset=%d)",
+                self.name,
+                len(items),
+                dataset_id,
+                offset,
+            )
+            for item in items:
+                if (
+                    isinstance(item, Mapping)
+                    and item.get("error")
+                    and not any(item.get(k) for k in ("text", "message", "content", "title", "url", "postUrl"))
+                ):
+                    logger.warning(
+                        "[%s] Apify actor returned error item: error=%s description=%s",
+                        self.name,
+                        item.get("error"),
+                        item.get("errorDescription") or "-",
+                    )
+                    continue
+                yield item
             offset += len(items)
             if len(items) < page_size:
                 break
+
+    def fetch_records(self) -> Iterable[Mapping[str, Any]]:
+        if self.split_queries:
+            for field in self._QUERY_LIST_FIELDS:
+                values = self.actor_input.get(field)
+                if isinstance(values, list) and len(values) > 1:
+                    total = len(values)
+                    for idx, term in enumerate(values, 1):
+                        logger.info(
+                            "[%s] Querying Apify (%d/%d): %s=%r",
+                            self.name,
+                            idx,
+                            total,
+                            field,
+                            term,
+                        )
+                        single_input = dict(self.actor_input)
+                        single_input[field] = [term]
+                        try:
+                            yield from self._run_actor_once(single_input)
+                        except ApifyQuotaExhaustedError:
+                            raise
+                        except Exception:
+                            logger.exception(
+                                "[%s] Apify query %r failed; continuing to next brand",
+                                self.name,
+                                term,
+                            )
+                    return
+
+        yield from self._run_actor_once(self.actor_input)
 
 
 class JsonlFileAdapter(SourceAdapter):
     """Read JSON Lines produced by a local or external crawler."""
 
-    def __init__(self, *, name: str, path: str, platform: str, brand_query: str | None = None):
+    def __init__(self, *, name: str, path: str, platform: str):
         self.name = name
         self.path = Path(path)
         self.platform = platform
-        self.brand_query = brand_query
         self.offset_path = self.path.with_suffix(self.path.suffix + ".offset.json")
 
     def fetch_records(self) -> Iterable[Mapping[str, Any]]:
@@ -330,7 +396,6 @@ class RedditJsonAdapter(SourceAdapter):
         *,
         name: str,
         platform: str = "reddit",
-        brand_query: str | None = None,
         subreddits: Sequence[str] = (),
         queries: Sequence[str] = (),
         sort: str = "new",
@@ -341,14 +406,11 @@ class RedditJsonAdapter(SourceAdapter):
     ):
         cleaned_subs = [str(s).strip().lstrip("r/").strip("/") for s in subreddits if str(s).strip()]
         cleaned_queries = [str(q).strip() for q in queries if str(q).strip()]
-        if not cleaned_subs and not cleaned_queries and brand_query and brand_query.strip():
-            cleaned_queries = [brand_query.strip()]
         if not cleaned_subs and not cleaned_queries:
-            raise ValueError("RedditJsonAdapter requires at least one subreddit, query, or brand_query")
+            raise ValueError("RedditJsonAdapter requires at least one subreddit or query")
 
         self.name = name
         self.platform = platform or "reddit"
-        self.brand_query = brand_query
         self.subreddits = tuple(cleaned_subs)
         self.queries = tuple(cleaned_queries)
         self.sort = sort or "new"
@@ -461,7 +523,6 @@ def build_adapter(
     common = {
         "name": str(config["name"]),
         "platform": str(config.get("platform", "unknown")),
-        "brand_query": config.get("brand_query"),
     }
     if adapter_type == "apify":
         return ApifyAdapter(
@@ -470,6 +531,7 @@ def build_adapter(
             token=apify_token,
             token_pool=apify_token_pool,
             actor_input=config.get("actor_input", {}),
+            split_queries=bool(config.get("split_queries", False)),
             wait_for_finish_seconds=int(config.get("wait_for_finish_seconds", 300)),
             request_timeout_seconds=int(config.get("request_timeout_seconds", 330)),
         )
@@ -479,7 +541,6 @@ def build_adapter(
         return RedditJsonAdapter(
             name=str(config["name"]),
             platform=str(config.get("platform", "reddit")),
-            brand_query=config.get("brand_query"),
             subreddits=config.get("subreddits", ()),
             queries=config.get("queries", ()),
             sort=str(config.get("sort", "new")),

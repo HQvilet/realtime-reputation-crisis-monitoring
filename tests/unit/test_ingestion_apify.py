@@ -131,7 +131,7 @@ def test_normalize_facebook_post():
         "comments": 35,
         "shares": 14,
     }
-    msg = normalize_record(raw, source_name="fb", platform="facebook", brand_query="VinFast")
+    msg = normalize_record(raw, source_name="fb", platform="facebook")
     assert msg["post_id"] == "fb-12345"
     assert msg["platform"] == "facebook"
     assert msg["author_id"] == "vf-page"
@@ -162,7 +162,7 @@ def test_normalize_twitter_post_with_rfc2822_and_nested_author():
             "isBlueVerified": True,
         },
     }
-    msg = normalize_record(raw, source_name="tw", platform="twitter", brand_query="VinFast")
+    msg = normalize_record(raw, source_name="tw", platform="twitter")
     assert msg["post_id"] == "1867000000001"
     assert msg["platform"] == "twitter"
     assert msg["author_id"] == "u-99"
@@ -186,7 +186,7 @@ def test_normalize_reddit_post_with_title_body_and_string_author():
         "numberOfComments": 19,
         "numCrossposts": 2,
     }
-    msg = normalize_record(raw, source_name="rd", platform="reddit", brand_query="VinFast")
+    msg = normalize_record(raw, source_name="rd", platform="reddit")
     assert msg["post_id"] == "t3_abc123"
     assert msg["platform"] == "reddit"
     assert msg["url"] == "https://www.reddit.com/r/VinFastComm/comments/abc123/test_post/"
@@ -197,3 +197,56 @@ def test_normalize_reddit_post_with_title_body_and_string_author():
     assert msg["likes"] == 42
     assert msg["comments"] == 19
     assert msg["shares"] == 2
+
+
+def test_normalize_facebook_nested_page_name_dict():
+    raw = {
+        "postId": "1180195301362697",
+        "url": "https://www.facebook.com/PlayStationVNOfficial/posts/123",
+        "text": "PlayStation Vietnam sự kiện cuối tuần",
+        "time": "2026-11-30T07:13:41Z",
+        "pageName": {
+            "id": "100081167144825",
+            "name": "PlayStation Vietnam",
+            "profilePic": "https://example.test/pic.png",
+        },
+        "user": {"id": "100081167144825", "name": "PlayStation Vietnam"},
+        "likes": 3475,
+        "comments": 8,
+        "shares": 22,
+    }
+    msg = normalize_record(raw, source_name="fb", platform="facebook")
+    assert msg["author_id"] == "100081167144825"
+    assert msg["author_name"] == "PlayStation Vietnam"
+    assert isinstance(msg["author_name"], str)
+
+
+def test_apify_adapter_split_queries_runs_sequentially_per_brand(monkeypatch):
+    sent_inputs = []
+
+    def fake_urlopen(request, timeout=330):
+        url = request.full_url
+        if "/runs?" in url:
+            body = json.loads(request.data.decode("utf-8"))
+            sent_inputs.append(body)
+            term = body["categories"][0]
+            return _FakeResponse({"data": {"status": "SUCCEEDED", "defaultDatasetId": f"ds-{term}"}})
+        if "ds-VinFast" in url:
+            return _FakeResponse([{"postId": "vf-1", "text": "VinFast test"}])
+        if "ds-Shopee" in url:
+            return _FakeResponse([{"postId": "sp-1", "text": "Shopee test"}])
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr("src.ingestion.adapters.urlopen", fake_urlopen)
+    adapter = ApifyAdapter(
+        name="fb-split",
+        actor_id="apify/facebook-search-scraper",
+        platform="facebook",
+        token="tok-1",
+        split_queries=True,
+        actor_input={"categories": ["VinFast", "Shopee"], "resultsLimit": 10},
+    )
+
+    items = list(adapter.fetch_records())
+    assert [inp["categories"] for inp in sent_inputs] == [["VinFast"], ["Shopee"]]
+    assert [item["postId"] for item in items] == ["vf-1", "sp-1"]

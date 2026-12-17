@@ -53,12 +53,15 @@ class Settings:
     postgres_user: str
     postgres_password: str
     database_url: str | None
-    grafana_url: str
+    dashboard_url: str
+    streamlit_port: int
     apify_api_token: str | None
     apify_api_tokens: tuple[str, ...]
     apify_rate_limit_cooldown_seconds: int
     ingestion_sources_file: str
     ingestion_sources_json: str
+    ingestion_archive_dir: str | None
+    ingestion_archive_mode: str
     ingestion_spool_path: str
     ingestion_kafka_retries: int
     ingestion_kafka_retry_backoff_seconds: float
@@ -104,7 +107,8 @@ class Settings:
             postgres_user=os.getenv("POSTGRES_USER", "postgres"),
             postgres_password=os.getenv("POSTGRES_PASSWORD", "postgres"),
             database_url=os.getenv("DATABASE_URL") or None,
-            grafana_url=os.getenv("GRAFANA_URL", "http://localhost:3000"),
+            dashboard_url=os.getenv("DASHBOARD_URL", "http://localhost:8501"),
+            streamlit_port=int(os.getenv("STREAMLIT_PORT", "8501")),
             apify_api_token=os.getenv("APIFY_API_TOKEN") or None,
             apify_api_tokens=_parse_token_list(
                 os.getenv("APIFY_API_TOKEN"),
@@ -117,6 +121,8 @@ class Settings:
                 "INGESTION_SOURCES_FILE", "configs/ingestion_sources.json"
             ).strip(),
             ingestion_sources_json=os.getenv("INGESTION_SOURCES_JSON", "").strip(),
+            ingestion_archive_dir=os.getenv("INGESTION_ARCHIVE_DIR", "").strip() or None,
+            ingestion_archive_mode=os.getenv("INGESTION_ARCHIVE_MODE", "normalized").strip().lower(),
             ingestion_spool_path=os.getenv("INGESTION_SPOOL_PATH", "data/ingestion/kafka_spool.sqlite3"),
             ingestion_kafka_retries=int(os.getenv("INGESTION_KAFKA_RETRIES", "3")),
             ingestion_kafka_retry_backoff_seconds=float(

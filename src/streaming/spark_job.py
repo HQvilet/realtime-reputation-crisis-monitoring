@@ -93,6 +93,22 @@ def decode_raw_mention(raw_value: str | bytes) -> Dict[str, Any]:
     return payload
 
 
+def _coerce_author_field(value: Any, *nested_keys: str) -> str | None:
+    """Ensure author_id / author_name are plain strings even for legacy Kafka dicts."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, Mapping):
+        for key in nested_keys:
+            nested = value.get(key)
+            if isinstance(nested, str) and nested.strip():
+                return nested.strip()
+            if isinstance(nested, (int, float)):
+                return str(nested)
+        return None
+    text = str(value).strip()
+    return text or None
+
+
 def link_raw_mention(
     payload: Mapping[str, Any], linker: Any
 ) -> Dict[str, Any]:
@@ -132,10 +148,11 @@ def link_raw_mention(
         "url": payload.get("url") or "",
         "text": payload["text"],
         "clean_text": result.normalized_text,
-        "author_id": payload.get("author_id"),
-        "author_name": payload.get("author_name"),
+        "author_id": _coerce_author_field(payload.get("author_id"), "id", "userName", "username"),
+        "author_name": _coerce_author_field(
+            payload.get("author_name"), "name", "userName", "username", "id"
+        ),
         "lang": payload.get("lang") or "vi",
-        "brand_query": payload.get("brand_query") or "",
         "created_at": payload["created_at"],
         "scraped_at": payload["scraped_at"],
         "is_truncated": bool(payload.get("is_truncated", False)),
@@ -265,7 +282,6 @@ def _row_without_links(payload: Mapping[str, Any]) -> Dict[str, Any]:
         "author_id": payload.get("author_id"),
         "author_name": payload.get("author_name"),
         "lang": payload.get("lang") or "vi",
-        "brand_query": payload.get("brand_query") or "",
         "created_at": payload["created_at"],
         "scraped_at": payload["scraped_at"],
         "is_truncated": bool(payload.get("is_truncated", False)),
@@ -283,7 +299,7 @@ def _analyze_partition(pdf_iterator: Iterator[Any]) -> Iterator[Any]:
 
     columns = [
         "post_id", "platform", "url", "text", "clean_text", "author_id",
-        "author_name", "lang", "brand_query", "created_at", "scraped_at",
+        "author_name", "lang", "created_at", "scraped_at",
         "is_truncated", "entity_links_json", "text_analysis_json",
     ]
     analyzer = _get_analyzer() if settings.text_analysis_enabled else None
@@ -352,7 +368,6 @@ def _output_schema():
             StructField("author_id", StringType(), True),
             StructField("author_name", StringType(), True),
             StructField("lang", StringType(), True),
-            StructField("brand_query", StringType(), True),
             StructField("created_at", StringType(), False),
             StructField("scraped_at", StringType(), False),
             StructField("is_truncated", BooleanType(), False),
@@ -365,7 +380,7 @@ def _output_schema():
 _UPSERT_RAW_POSTS = """
 INSERT INTO raw_posts (
     post_id, platform, url, text, clean_text, author_id, author_name,
-    lang, brand_query, created_at, scraped_at, is_truncated
+    lang, created_at, scraped_at, is_truncated
 ) VALUES %s
 ON CONFLICT (post_id) DO UPDATE SET
     platform = EXCLUDED.platform,
@@ -375,7 +390,6 @@ ON CONFLICT (post_id) DO UPDATE SET
     author_id = EXCLUDED.author_id,
     author_name = EXCLUDED.author_name,
     lang = EXCLUDED.lang,
-    brand_query = EXCLUDED.brand_query,
     scraped_at = EXCLUDED.scraped_at,
     is_truncated = EXCLUDED.is_truncated;
 """
@@ -543,7 +557,6 @@ def _build_write_rows(items: list[Any]) -> Dict[str, list]:
                 record["author_id"],
                 record["author_name"],
                 record["lang"],
-                record["brand_query"],
                 _parse_utc_timestamp(record["created_at"], "created_at"),
                 _parse_utc_timestamp(record["scraped_at"], "scraped_at"),
                 record["is_truncated"],
@@ -1002,7 +1015,6 @@ def _build_streaming_frame(spark):
             StructField("likes", IntegerType(), True),
             StructField("comments", IntegerType(), True),
             StructField("shares", IntegerType(), True),
-            StructField("brand_query", StringType(), True),
             StructField("lang", StringType(), True),
             StructField("created_at", StringType(), True),
             StructField("scraped_at", StringType(), True),

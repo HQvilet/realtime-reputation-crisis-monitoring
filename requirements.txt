@@ -21,6 +21,10 @@ rapidfuzz
 onnxruntime
 joblib
 
+# Dashboard
+streamlit
+plotly
+
 # Metrics / testing
 scikit-learn
 pytest
