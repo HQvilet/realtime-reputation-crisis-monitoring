@@ -36,6 +36,7 @@ services:
       KAFKA_RAW_TOPIC: ${KAFKA_RAW_TOPIC:-raw_mentions}
       KAFKA_DEAD_LETTER_TOPIC: ${KAFKA_DEAD_LETTER_TOPIC:-dead_letter}
       KAFKA_ALERTS_TOPIC: ${KAFKA_ALERTS_TOPIC:-alerts}
+      KAFKA_TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-3}
     restart: "no"
     command:
       - /bin/sh
@@ -44,7 +45,7 @@ services:
         set -e
         for topic in "$${KAFKA_RAW_TOPIC}" "$${KAFKA_DEAD_LETTER_TOPIC}" "$${KAFKA_ALERTS_TOPIC}"; do
           kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists \
-            --topic "$${topic}" --partitions 1 --replication-factor 1
+            --topic "$${topic}" --partitions "$${KAFKA_TOPIC_PARTITIONS}" --replication-factor 1
         done
         kafka-topics --bootstrap-server kafka:29092 --list
 
@@ -95,12 +96,16 @@ services:
       KAFKA_DEAD_LETTER_TOPIC: ${KAFKA_DEAD_LETTER_TOPIC:-dead_letter}
       # Fixed consumer group so the Spark consumer is easy to spot in Kafka UI.
       KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-reputation-spark-consumer}
-      SPARK_MASTER: local[*]
+      # Cap local worker threads to avoid spawning N x (~1.4 GB ONNX+NER) workers on large hosts.
+      SPARK_MASTER: ${SPARK_MASTER:-local[2]}
+      SPARK_SHUFFLE_PARTITIONS: ${SPARK_SHUFFLE_PARTITIONS:-4}
       SPARK_CHECKPOINT_LOCATION: /checkpoints/entity-linking
       SPARK_KAFKA_STARTING_OFFSETS: ${SPARK_KAFKA_STARTING_OFFSETS:-latest}
       SPARK_TRIGGER_INTERVAL_SECONDS: ${SPARK_TRIGGER_INTERVAL_SECONDS:-15}
       SPARK_MAX_OFFSETS_PER_TRIGGER: ${SPARK_MAX_OFFSETS_PER_TRIGGER:-1000}
       TEXT_ANALYSIS_ENABLED: ${TEXT_ANALYSIS_ENABLED:-true}
+      DUPLICATE_DETECTION_ENABLED: ${DUPLICATE_DETECTION_ENABLED:-true}
+      ALERT_SWEEP_INTERVAL_SECONDS: ${ALERT_SWEEP_INTERVAL_SECONDS:-60}
       ENTITY_LINKING_TIER1_ENABLED: ${ENTITY_LINKING_TIER1_ENABLED:-true}
       # NER_ENABLED=false skips the ~1.1 GB transformer download (regex fallback)
       # and lets the first micro-batch run immediately.
@@ -120,6 +125,7 @@ services:
       # re-download ~1.1 GB. HF_HOME=/app/.cache/huggingface in Dockerfile.spark.
       - hf_cache:/app/.cache/huggingface
       - ./models:/app/models:ro
+    mem_limit: ${SPARK_MEM_LIMIT:-4g}
     restart: unless-stopped
 
   grafana:

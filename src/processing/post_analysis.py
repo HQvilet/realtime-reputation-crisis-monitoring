@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from src.config import settings
+from src.models.target_sentiment import TargetSentimentFormatter
 from src.processing.aspect_extractor import AspectExtractor, AspectMention
 from src.processing.crisis_classifier import (
     ClassificationResult,
@@ -229,18 +230,21 @@ class PostAnalyzer:
     @staticmethod
     def _extract_target_specs(
         linked: Mapping[str, Any],
-    ) -> List[Tuple[str, str, str]]:
-        """Return ``(brand_id, role, target_text)`` triples from linked entities."""
+    ) -> List[Tuple[str, str, str, bool, str]]:
+        """Return ``(brand_id, role, target_text, is_multi_brand, canonical_name)``."""
         links = json.loads(linked.get("entity_links_json") or "[]")
-        specs: List[Tuple[str, str, str]] = []
+        specs: List[Tuple[str, str, str, bool, str]] = []
         fallback_text = str(linked.get("text") or "")
+        multi = len(links) > 1
         for link in links:
             brand_id = link.get("brand_id")
             if not brand_id:
                 continue
             role = str(link.get("role") or "primary")
             target_text = str(link.get("target_text") or "").strip() or fallback_text
-            specs.append((str(brand_id), role, target_text))
+            is_multi = bool(link.get("is_multi_brand", multi))
+            canonical = str(link.get("canonical_name") or brand_id)
+            specs.append((str(brand_id), role, target_text, is_multi, canonical))
         return specs
 
     def _score(
@@ -346,6 +350,7 @@ class PostAnalyzer:
                     raw_text,
                     target_text=target_text,
                     default_sentiment=b_cls.sentiment_label,
+                    scope_to_entity=(len(brand_ids) > 1),
                 )
             else:
                 b_aspects = list(resolved_post_aspects)
@@ -400,12 +405,17 @@ class PostAnalyzer:
             classification = self.classifier.classify_one(linked["text"])
             return self._score(decoded, linked, classification)
 
-        texts = [target_text for _, _, target_text in target_specs]
+        texts = [
+            TargetSentimentFormatter.extract_entity_context(
+                target_text, is_multi_brand=is_multi
+            )
+            for _, _, target_text, is_multi, _ in target_specs
+        ]
         classifications = self.classifier.classify(texts, batch_size=max(1, len(texts)))
         brand_cls: Dict[str, ClassificationResult] = {}
         brand_targets: Dict[str, str] = {}
         primary_cls: Optional[ClassificationResult] = None
-        for (bid, role, target_text), cls_res in zip(target_specs, classifications):
+        for (bid, role, target_text, _, _), cls_res in zip(target_specs, classifications):
             brand_cls[bid] = cls_res
             brand_targets[bid] = target_text
             if role == "primary" and primary_cls is None:
@@ -458,21 +468,24 @@ class PostAnalyzer:
                 [linked for _, _, linked in prepared]
             )
 
-        # Flatten all target texts (1 per linked brand, or 1 raw text if unlinked)
+        # Flatten all target contexts (1 per linked brand, or 1 raw text if unlinked)
         # so the entire micro-batch executes in a single ONNX classify() call.
         flat_texts: List[str] = []
-        # Map each prepared post -> list of (brand_id | None, role, target_text, flat_idx)
-        post_slots: List[List[Tuple[Optional[str], str, str, int]]] = []
+        # Map each prepared post -> list of (brand_id | None, role, target_text, is_multi, canonical, flat_idx)
+        post_slots: List[List[Tuple[Optional[str], str, str, bool, str, int]]] = []
         for _, _, linked in prepared:
             target_specs = self._extract_target_specs(linked)
-            slots: List[Tuple[Optional[str], str, str, int]] = []
+            slots: List[Tuple[Optional[str], str, str, bool, str, int]] = []
             if target_specs:
-                for bid, role, target_text in target_specs:
-                    slots.append((bid, role, target_text, len(flat_texts)))
-                    flat_texts.append(target_text)
+                for bid, role, target_text, is_multi, canonical in target_specs:
+                    context_text = TargetSentimentFormatter.extract_entity_context(
+                        target_text, is_multi_brand=is_multi
+                    )
+                    slots.append((bid, role, target_text, is_multi, canonical, len(flat_texts)))
+                    flat_texts.append(context_text)
             else:
                 raw_text = str(linked.get("text") or "")
-                slots.append((None, "primary", raw_text, len(flat_texts)))
+                slots.append((None, "primary", raw_text, False, "", len(flat_texts)))
                 flat_texts.append(raw_text)
             post_slots.append(slots)
 
@@ -485,24 +498,28 @@ class PostAnalyzer:
         flat_raw_texts: List[str] = []
         flat_activated: List[List[ActivatedCrisis]] = []
         flat_aspects: List[List[AspectMention]] = []
+        flat_excluded: List[List[str]] = []
         for (_, _, linked), slots in zip(prepared, post_slots):
             raw_text = str(linked.get("text") or "")
-            for bid, _, target_text, flat_idx in slots:
+            for bid, _, target_text, is_multi, canonical, flat_idx in slots:
                 cls_res = flat_classifications[flat_idx]
                 activated = activate_crisis_types(cls_res.crisis_probs, self.thresholds)
                 aspects = self.aspect_extractor.extract(
                     raw_text,
                     target_text=target_text if bid is not None else None,
                     default_sentiment=cls_res.sentiment_label,
+                    scope_to_entity=is_multi,
                 )
                 flat_raw_texts.append(raw_text)
                 flat_activated.append(activated)
                 flat_aspects.append(aspects)
+                flat_excluded.append([t for t in (bid, canonical) if t])
 
         flat_topics = self.topic_extractor.extract_batch(
             flat_raw_texts,
             activated_crises_list=flat_activated,
             aspects_list=flat_aspects,
+            excluded_terms_list=flat_excluded,
         )
 
         for (index, decoded, linked), slots in zip(prepared, post_slots):
@@ -514,7 +531,7 @@ class PostAnalyzer:
                 brand_topics: Dict[str, List[TopicItem]] = {}
 
                 primary_idx: Optional[int] = None
-                for bid, role, target_text, flat_idx in slots:
+                for bid, role, target_text, _, _, flat_idx in slots:
                     if bid is not None:
                         brand_cls[bid] = flat_classifications[flat_idx]
                         brand_targets[bid] = target_text
@@ -523,7 +540,7 @@ class PostAnalyzer:
                     if role == "primary" and primary_idx is None:
                         primary_idx = flat_idx
                 if primary_idx is None:
-                    primary_idx = slots[0][3]
+                    primary_idx = slots[0][5]
 
                 results[index] = self._score(
                     decoded,

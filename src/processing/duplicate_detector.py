@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 DEFAULT_SIMILARITY_THRESHOLD = 0.70
@@ -204,6 +205,22 @@ class MinHashDuplicateDetector:
         self._index_post(pid, shingles, sig, canonical_id=pid)
         return DuplicateMatch(post_id=pid, is_duplicate=False, cluster_id=None)
 
+    @staticmethod
+    def _sort_timestamp(value: object) -> float:
+        """Parse ISO-8601 timestamp to UTC epoch seconds for timezone-safe ordering."""
+        if isinstance(value, datetime):
+            dt = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+            return dt.timestamp()
+        if isinstance(value, str) and value.strip():
+            try:
+                dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt.astimezone(timezone.utc).timestamp()
+            except ValueError:
+                pass
+        return float("inf")
+
     def detect_batch(
         self, posts: Sequence[Mapping[str, object]]
     ) -> Dict[str, DuplicateMatch]:
@@ -211,8 +228,8 @@ class MinHashDuplicateDetector:
         ordered = sorted(
             posts,
             key=lambda p: (
-                str(p.get("created_at") or ""),
-                str(p.get("scraped_at") or ""),
+                self._sort_timestamp(p.get("created_at")),
+                self._sort_timestamp(p.get("scraped_at")),
                 str(p.get("post_id") or ""),
             ),
         )

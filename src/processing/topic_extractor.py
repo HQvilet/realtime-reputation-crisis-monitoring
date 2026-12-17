@@ -257,6 +257,7 @@ class TopicExtractor:
         activated_crises: Sequence[Any] = (),
         aspects: Sequence[Any] = (),
         max_topics: Optional[int] = None,
+        excluded_terms: Optional[Sequence[str]] = None,
     ) -> List[TopicItem]:
         """Extract topics for a single post."""
         return self.extract_batch(
@@ -264,6 +265,7 @@ class TopicExtractor:
             activated_crises_list=[activated_crises],
             aspects_list=[aspects],
             max_topics=max_topics,
+            excluded_terms_list=[excluded_terms] if excluded_terms is not None else None,
         )[0]
 
     def extract_batch(
@@ -273,6 +275,7 @@ class TopicExtractor:
         activated_crises_list: Optional[Sequence[Sequence[Any]]] = None,
         aspects_list: Optional[Sequence[Sequence[Any]]] = None,
         max_topics: Optional[int] = None,
+        excluded_terms_list: Optional[Sequence[Optional[Sequence[str]]]] = None,
     ) -> List[List[TopicItem]]:
         """Extract topics for a micro-batch using batch TF-IDF for keyphrases."""
         limit = self.max_topics if max_topics is None else max(1, int(max_topics))
@@ -281,10 +284,20 @@ class TopicExtractor:
             return []
 
         per_doc_ngrams = [_candidate_ngrams(text or "") for text in texts]
+        # Deduplicate identical texts when computing document frequency so a
+        # multi-brand post appearing once per brand does not distort IDF.
+        seen_texts: set[str] = set()
+        unique_docs = 0
         doc_freq: Counter[str] = Counter()
-        for ng_counts in per_doc_ngrams:
+        for text, ng_counts in zip(texts, per_doc_ngrams):
+            key = (text or "").strip()
+            if key in seen_texts:
+                continue
+            seen_texts.add(key)
+            unique_docs += 1
             for phrase in ng_counts:
                 doc_freq[phrase] += 1
+        idf_denom_docs = max(1, unique_docs)
 
         results: List[List[TopicItem]] = []
         for idx, text in enumerate(texts):
@@ -339,11 +352,19 @@ class TopicExtractor:
                     add_item(str(aname), "aspect", float(aconf) * 0.92)
 
             # 4. Discriminative micro-batch TF-IDF keyphrases
+            excluded = {
+                str(term).strip().lower()
+                for term in (excluded_terms_list[idx] or ())
+                if str(term).strip()
+            } if excluded_terms_list and idx < len(excluded_terms_list) else set()
+
             ng_counts = per_doc_ngrams[idx]
             if ng_counts and self.max_keyphrases > 0:
                 scored_phrases: List[tuple[float, str]] = []
                 for phrase, tf in ng_counts.items():
-                    idf = math.log((n_docs + 1.0) / (doc_freq[phrase] + 1.0)) + 1.0
+                    if excluded and any(tok in excluded for tok in phrase.split()):
+                        continue
+                    idf = math.log((idf_denom_docs + 1.0) / (doc_freq[phrase] + 1.0)) + 1.0
                     # Slight boost for multi-word phrases over unigrams
                     len_boost = 1.15 if " " in phrase else 1.0
                     raw_score = float(tf) * idf * len_boost

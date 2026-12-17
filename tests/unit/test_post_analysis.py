@@ -198,7 +198,7 @@ def test_analyze_many_marks_near_duplicate_campaign_posts():
 
 
 class TargetAwareClassifier:
-    """Returns different sentiment depending on which brand is wrapped in [E]...[/E]."""
+    """Returns different sentiment based on the isolated entity clause (no [E] tags)."""
 
     model_version = "test/target-aware"
 
@@ -210,8 +210,8 @@ class TargetAwareClassifier:
         return [self.classify_one(t) for t in texts]
 
     def classify_one(self, text: str) -> ClassificationResult:
-        is_vinfast_target = "[E] VinFast [/E]" in text
-        if is_vinfast_target:
+        is_vinfast_clause = "VinFast" in text and "Grab" not in text
+        if is_vinfast_clause:
             return ClassificationResult(
                 sentiment_label="negative",
                 sentiment_probs={"negative": 0.90, "neutral": 0.05, "positive": 0.05},
@@ -281,8 +281,10 @@ def test_analyze_many_scores_multi_brand_targets_independently():
     scored = results[0]
     assert scored is not None
     assert len(classifier.seen_texts) == 2
-    assert any("[E] VinFast [/E]" in t for t in classifier.seen_texts)
-    assert any("[E] Grab [/E]" in t for t in classifier.seen_texts)
+    # Untrained [E] markers are stripped before ONNX; each brand gets its own clause
+    assert all("[E]" not in t and "[/E]" not in t for t in classifier.seen_texts)
+    assert any("VinFast" in t and "Grab" not in t for t in classifier.seen_texts)
+    assert any("Grab" in t and "VinFast" not in t for t in classifier.seen_texts)
 
     analysis = scored.analysis()
     vf = analysis["brands"]["vinfast"]
@@ -291,6 +293,11 @@ def test_analyze_many_scores_multi_brand_targets_independently():
     assert gr["sentiment_label"] == "positive"
     assert vf["crs"] >= 70.0
     assert gr["crs"] <= 20.0
+    # Aspects are scoped per brand without cross-brand leakage
+    vf_aspect_names = {a["aspect"] for a in vf["aspects"]}
+    gr_aspect_names = {a["aspect"] for a in gr["aspects"]}
+    assert "product_safety" in vf_aspect_names and "delivery_operations" not in vf_aspect_names
+    assert "delivery_operations" in gr_aspect_names and "product_safety" not in gr_aspect_names
 
     # Verify _scored_values persists distinct per-brand sentiment/CRS into posts_scored
     row = scored.flat_row()

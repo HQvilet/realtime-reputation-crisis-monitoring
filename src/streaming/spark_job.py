@@ -1113,6 +1113,11 @@ def _process_batch(batch_df: Any, batch_id: int) -> None:
             invalid_count,
             distinct_count,
         )
+        # Coalesce small/medium batches to 1 partition when dedup is enabled so
+        # in-batch MinHash/LSH sees all posts together and avoids opening many
+        # parallel DB connections for baseline queries.
+        if settings.duplicate_detection_enabled and distinct_count <= 2000:
+            distinct_posts = distinct_posts.coalesce(1)
         linked = distinct_posts.mapInPandas(_analyze_partition, schema=_output_schema())
         batch_started_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         linked.rdd.foreachPartition(_write_partition)
@@ -1147,6 +1152,7 @@ def run() -> None:
         .master(settings.spark_master)
         .config("spark.jars.packages", SPARK_KAFKA_PACKAGE)
         .config("spark.sql.session.timeZone", "UTC")
+        .config("spark.sql.shuffle.partitions", str(settings.spark_shuffle_partitions))
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel(settings.log_level)

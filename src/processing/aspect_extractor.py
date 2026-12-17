@@ -13,11 +13,17 @@ aspect signals.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _ENTITY_TAG_RE = re.compile(r"\[E\]\s*(.*?)\s*\[/E\]")
 _CLAUSE_SPLIT_RE = re.compile(r"[.!?;,\n]+")
+_ENTITY_SEGMENT_SPLIT_RE = re.compile(
+    r"(?:[.!?;\n]+|,\s*(?:trong khi|còn|nhưng|tuy nhiên|ngược lại|trái lại|whereas|while|however|but)\b)",
+    re.IGNORECASE,
+)
+MAX_INPUT_CHARS = 8000
 
 # Canonical aspect lexicon (Vietnamese + English) covering EV/automotive,
 # e-commerce, ride-hailing, gaming, tech/hardware, and corporate reputation.
@@ -61,7 +67,10 @@ ASPECT_LEXICON: Dict[str, Tuple[str, ...]] = {
         "card đồ họa",
         "gpu",
         "chip",
-        "driver",
+        "gpu driver",
+        "graphics driver",
+        "driver update",
+        "driver crash",
         "battery",
         "charging",
         "motor",
@@ -191,7 +200,9 @@ ASPECT_LEXICON: Dict[str, Tuple[str, ...]] = {
         "sued",
         "investigation",
         "regulator",
-        "fine",
+        "fined",
+        "heavy fine",
+        "regulatory fine",
         "penalty",
         "fraud",
         "scam",
@@ -324,8 +335,6 @@ NEGATION_CUES: Tuple[str, ...] = (
     "chẳng",
     "đừng",
     "thiếu",
-    "kém",
-    "mất",
     "not",
     "no",
     "never",
@@ -577,16 +586,32 @@ class AspectExtractor:
         *,
         target_text: Optional[str] = None,
         default_sentiment: str = "neutral",
+        scope_to_entity: bool = False,
     ) -> List[AspectMention]:
-        """Extract up to ``max_aspects`` structured aspect mentions."""
+        """Extract up to ``max_aspects`` structured aspect mentions.
+
+        When ``scope_to_entity=True`` and ``target_text`` contains ``[E]...[/E]``
+        markers (multi-brand posts), only clauses/sentences mentioning the
+        marked entity are scanned so aspects do not leak across brands.
+        """
         if not text and not target_text:
             return []
 
         entity_spans: List[Tuple[int, int]] = []
         if target_text and "[E]" in target_text:
-            working_text, entity_spans = _strip_entity_markers(target_text)
+            norm_target = unicodedata.normalize("NFC", target_text)[:MAX_INPUT_CHARS]
+            if scope_to_entity:
+                segments = [
+                    seg.strip()
+                    for seg in _ENTITY_SEGMENT_SPLIT_RE.split(norm_target)
+                    if seg.strip()
+                ]
+                focused = [seg for seg in segments if "[E]" in seg]
+                if focused:
+                    norm_target = " . ".join(focused)
+            working_text, entity_spans = _strip_entity_markers(norm_target)
         else:
-            working_text = text or ""
+            working_text = unicodedata.normalize("NFC", text or "")[:MAX_INPUT_CHARS]
 
         if not working_text.strip():
             return []
