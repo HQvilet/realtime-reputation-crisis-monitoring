@@ -644,6 +644,36 @@ def build_dashboard() -> Dict[str, Any]:
             sort_by=[{"displayName": "CRS", "desc": True}],
             description="Click vào URL để mở bài gốc. Dữ liệu lấy từ posts_scored JOIN raw_posts.",
         ),
+        bargauge(
+            "Phân bố khía cạnh (Aspect)",
+            f"""
+            SELECT (asp->>'aspect') || ' [' || (asp->>'sentiment') || ']' AS metric, count(*) AS value
+            FROM posts_scored
+            CROSS JOIN LATERAL jsonb_array_elements(aspects) AS asp
+            WHERE $__timeFilter(created_at)
+              AND {BRAND_FILTER}
+            GROUP BY 1
+            ORDER BY 2 DESC
+            LIMIT 12
+            """,
+            grid(0, 36, 12, 8),
+            description="Khía cạnh và sắc thái trích xuất bởi AspectExtractor (ABSA) theo từng thương hiệu.",
+        ),
+        bargauge(
+            "Chủ đề nổi bật (Top Topics)",
+            f"""
+            SELECT t->>'topic' AS metric, count(*) AS value
+            FROM posts_scored
+            CROSS JOIN LATERAL jsonb_array_elements(topics) AS t
+            WHERE $__timeFilter(created_at)
+              AND {BRAND_FILTER}
+            GROUP BY 1
+            ORDER BY 2 DESC
+            LIMIT 12
+            """,
+            grid(12, 36, 12, 8),
+            description="Chủ đề trích xuất thời gian thực (hashtag, taxonomy, aspect và TF-IDF keyphrase).",
+        ),
         text_panel(
             "### Dashboard as code\n"
             "File JSON này được sinh bởi `scripts/build_grafana_dashboard.py`; "
@@ -652,9 +682,8 @@ def build_dashboard() -> Dict[str, Any]:
             "`configs/grafana/provisioning/`.\n"
             "- Dữ liệu mẫu trong `data/samples/` có timestamp trải từ 2007 đến 2026, "
             "nên mặc định time range là **1 năm**; hãy chỉnh về `now-24h` khi chạy dữ liệu thật.\n"
-            "- Panel BCI và Cảnh báo sẽ trống cho tới khi BCI window aggregation và "
-            "alert dispatch được triển khai (xem `configs/spark/README.md`).",
-            grid(0, 36, 24, 4),
+            "- Panel BCI và Cảnh báo được cập nhật tự động cuối mỗi Spark micro-batch.",
+            grid(0, 44, 24, 4),
             title="Ghi chú",
         ),
     ]

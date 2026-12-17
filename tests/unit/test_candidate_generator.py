@@ -52,7 +52,9 @@ _SAMPLE_ROWS = [
 @pytest.fixture
 def generator():
     registry = BrandRegistry.load_from_rows(_SAMPLE_ROWS)
-    return CandidateGenerator(registry)
+    # use_ner=False keeps unit tests offline: with NER enabled the generator would
+    # download the ~1.1 GB Davlan/xlm-roberta-base-ner-hrl model on first Tier 4 call.
+    return CandidateGenerator(registry, use_ner=False)
 
 
 def test_metadata_extraction(generator):

@@ -112,7 +112,7 @@ class PostsScoredRepository:
             post_id, brand_id, created_at, scored_at, lang,
             platform, url, role, link_confidence, neg_prob,
             anger_prob, disgust_prob, sentiment_label, topics,
-            crisis_type, severity_topic, spam_prob, is_duplicate,
+            aspects, crisis_type, severity_topic, spam_prob, is_duplicate,
             cluster_id, crs, sentiment_probs, emotion_probs,
             crisis_probs, model_version
         ) VALUES %s
@@ -125,6 +125,7 @@ class PostsScoredRepository:
             disgust_prob = EXCLUDED.disgust_prob,
             sentiment_label = EXCLUDED.sentiment_label,
             topics = EXCLUDED.topics,
+            aspects = EXCLUDED.aspects,
             crisis_type = EXCLUDED.crisis_type,
             severity_topic = EXCLUDED.severity_topic,
             spam_prob = EXCLUDED.spam_prob,
@@ -154,6 +155,7 @@ class PostsScoredRepository:
                 float(r.get("disgust_prob", 0.0)),
                 r.get("sentiment_label", "neutral"),
                 json.dumps(r.get("topics", [])),
+                json.dumps(r.get("aspects", [])),
                 json.dumps(r.get("crisis_type", [])),
                 float(r.get("severity_topic", 0.0)),
                 float(r.get("spam_prob", 0.0)),

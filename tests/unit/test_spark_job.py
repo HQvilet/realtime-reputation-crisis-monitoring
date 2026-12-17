@@ -115,7 +115,8 @@ def test_scored_and_snapshot_values_preserve_dedup_and_propagation_fields():
         "neg_prob": 0.8,
         "emotion_probs": {"anger": 0.6, "disgust": 0.2},
         "sentiment_label": "negative",
-        "topics": [],
+        "topics": [{"topic": "product_safety", "source": "crisis_taxonomy", "score": 0.9}],
+        "aspects": [{"aspect": "product_safety", "term": "lỗi pin", "span": [0, 7], "opinion_span": "nghiêm trọng", "sentiment": "negative", "confidence": 0.87}],
         "crisis_type": [],
         "severity_topic": 0.9,
         "spam_prob": 0.1,
@@ -139,8 +140,11 @@ def test_scored_and_snapshot_values_preserve_dedup_and_propagation_fields():
     scored = _scored_values(record, link, analysis)
     snap = _snapshot_values(record, analysis)
 
-    assert scored[17] is True
-    assert scored[18] == "dup_abc123"
+    assert len(scored) == 25
+    assert json.loads(scored[13])[0]["topic"] == "product_safety"
+    assert json.loads(scored[14])[0]["aspect"] == "product_safety"
+    assert scored[18] is True
+    assert scored[19] == "dup_abc123"
     assert snap is not None
     assert snap[0] == "news-123"
     assert snap[2:5] == (12, 3, 1)

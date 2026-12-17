@@ -65,7 +65,7 @@ $env:NER_ENABLED="false"; docker compose up -d spark
 
 Toàn bộ biến môi trường và việc nạp file `.env` được tập trung tại `src/config/settings.py`; các module trong ứng dụng sử dụng đối tượng `settings` dùng chung thay vì đọc trực tiếp từ môi trường tiến trình.
 
-Các cấu hình phân tích và cảnh báo chính: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`, `INGESTION_SOURCES_FILE`.
+Các cấu hình phân tích và cảnh báo chính: `TEXT_ANALYSIS_ENABLED`, `PHASE_B_MODEL_DIR`, `CRISIS_THRESHOLD_DEFAULT`, `CRISIS_THRESHOLD_SENSITIVE`, `DUPLICATE_DETECTION_ENABLED`, `DUPLICATE_SIMILARITY_THRESHOLD`, `DUPLICATE_LOOKBACK_HOURS`, `ALERT_MIN_LEVEL`, `ALERT_COOLDOWN_MINUTES`, `ALERT_SWEEP_INTERVAL_SECONDS` (chu kỳ quét tự đóng cảnh báo của thương hiệu đã ngừng có bài mới; `0` để tắt), `ALERT_WEBHOOK_URL`, `APIFY_API_TOKENS`, `INGESTION_SOURCES_FILE`.
 
 ## Dashboard Grafana
 

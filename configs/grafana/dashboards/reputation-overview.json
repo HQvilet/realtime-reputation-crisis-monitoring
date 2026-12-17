@@ -1156,11 +1156,131 @@
       }
     },
     {
+      "type": "bargauge",
+      "title": "Phân bố khía cạnh (Aspect)",
+      "description": "Khía cạnh và sắc thái trích xuất bởi AspectExtractor (ABSA) theo từng thương hiệu.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "timescaledb"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT (asp->>'aspect') || ' [' || (asp->>'sentiment') || ']' AS metric, count(*) AS value\n            FROM posts_scored\n            CROSS JOIN LATERAL jsonb_array_elements(aspects) AS asp\n            WHERE $__timeFilter(created_at)\n              AND brand_id LIKE '$brand'\n            GROUP BY 1\n            ORDER BY 2 DESC\n            LIMIT 12"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "auto",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Chủ đề nổi bật (Top Topics)",
+      "description": "Chủ đề trích xuất thời gian thực (hashtag, taxonomy, aspect và TF-IDF keyphrase).",
+      "datasource": {
+        "type": "postgres",
+        "uid": "timescaledb"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 36,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT t->>'topic' AS metric, count(*) AS value\n            FROM posts_scored\n            CROSS JOIN LATERAL jsonb_array_elements(topics) AS t\n            WHERE $__timeFilter(created_at)\n              AND brand_id LIKE '$brand'\n            GROUP BY 1\n            ORDER BY 2 DESC\n            LIMIT 12"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "continuous-GrYlRd"
+          },
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "auto",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
       "type": "text",
       "title": "Ghi chú",
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 44,
         "w": 24,
         "h": 4
       },

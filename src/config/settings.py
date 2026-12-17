@@ -73,6 +73,7 @@ class Settings:
     duplicate_lookback_hours: int
     alert_min_level: int
     alert_cooldown_minutes: int
+    alert_sweep_interval_seconds: int
     alert_webhook_url: str | None
 
     @classmethod
@@ -151,6 +152,7 @@ class Settings:
             ),
             alert_min_level=int(os.getenv("ALERT_MIN_LEVEL", "1")),
             alert_cooldown_minutes=int(os.getenv("ALERT_COOLDOWN_MINUTES", "60")),
+            alert_sweep_interval_seconds=int(os.getenv("ALERT_SWEEP_INTERVAL_SECONDS", "60")),
             alert_webhook_url=os.getenv("ALERT_WEBHOOK_URL") or None,
         )
 
