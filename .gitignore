@@ -97,3 +97,13 @@ models/**/*.pkl
 models/**/*.png
 models/**/tokenizer.json
 models/**/sentencepiece.bpe.model
+
+# ---------------------------------------------------------------------------
+# Reports, slides, PDFs & Q&A notes (kept locally, not tracked in Git)
+# ---------------------------------------------------------------------------
+*.docx
+*.pptx
+*.pdf
+~$*
+docs/tom_tat_van_dap_se363.md
+data/samples/bkai_enriched_posts.jsonl

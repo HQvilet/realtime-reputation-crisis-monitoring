@@ -78,7 +78,7 @@ class TargetSentimentFormatter:
         """Enclose occurrences of target_brand_id with [E] ... [/E].
 
         If the post only mentions one brand, wraps that brand or leaves clean.
-        For multi-brand posts, wrapping isolates the entity for the XLM-RoBERTa encoder.
+        For multi-brand posts, wrapping isolates the entity for the PhoBERT encoder.
         """
         # Collect valid spans for target_brand_id
         target_spans: List[Tuple[int, int]] = []

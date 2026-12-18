@@ -54,7 +54,7 @@ Hệ thống được xây dựng để tự động hóa toàn bộ chuỗi: **
 | Nền tảng | Facebook, Reddit, Threads, X/Twitter, báo chí/Google News | YouTube, TikTok (đã loại bỏ khỏi dự án) |
 | Ngôn ngữ | Tiếng Việt (ưu tiên), tiếng Anh | Ngôn ngữ khác |
 | Dữ liệu | Bài viết công khai | Tin nhắn riêng tư, nhóm kín |
-| Thương hiệu | 14 thương hiệu khởi tạo (VinFast, Shopee, Lazada, Grab, Be, VNG, Garena, VTC Game, miHoYo, PlayStation, Nintendo, Krafton, Tencent, NVIDIA) | — |
+| Thương hiệu | Danh mục mở rộng động qua bảng `brand_registry` (thêm/bớt thương hiệu không cần sửa mã nguồn hay huấn luyện lại mô hình) | Không giới hạn cố định |
 | Mô hình | Suy luận trực tiếp trong luồng; huấn luyện ngoại tuyến | Huấn luyện trực tuyến |
 
 ---
@@ -125,8 +125,8 @@ flowchart LR
 | Thu thập | Python, Apify API, Reddit JSON | Apify xử lý chống bot & proxy; Reddit có API công khai |
 | Hàng đợi | Apache Kafka 7.5 (KRaft) | Bền vững, phát lại được, phân vùng theo `post_id` |
 | Xử lý luồng | PySpark 4.3 Structured Streaming | Micro-batch, checkpoint, `mapInPandas` để nạp mô hình một lần/worker |
-| NLP | XLM-RoBERTa đa nhiệm, ONNX Runtime int8 | Đa ngôn ngữ, nhanh trên CPU (~20–30 ms/mẫu) |
-| Liên kết thực thể | Aho-Corasick, RapidFuzz, NER XLM-R | Nhanh, chịu lỗi chính tả, phát hiện tổ chức mới |
+| NLP | PhoBERT-base-v2 đa nhiệm (`pyvi`), ONNX Runtime int8 | Chuyên sâu tiếng Việt, nhẹ (129.4 MiB), chạy mượt trên CPU (~77–86 ms/mẫu) |
+| Liên kết thực thể | Aho-Corasick, NER tiếng Việt (`NlpHUST/ner-vietnamese-electra-base`) | Nhanh, khử nhập nhằng ngữ cảnh, phát hiện tổ chức mới |
 | Lưu trữ | TimescaleDB (PostgreSQL 15) | Hypertable cho chuỗi thời gian + quan hệ cho danh mục |
 | Trực quan | Streamlit + Plotly | Thuần Python, tương tác ghi ngược (phản hồi cảnh báo) |
 | Đóng gói | Docker Compose | Dựng toàn bộ hệ thống bằng một lệnh |
@@ -273,7 +273,7 @@ erDiagram
 
 ### 6.1. CRS — Điểm rủi ro cấp bài viết
 
-$$CRS = \min\big(100,\; 100 \cdot (0.40\,C + 0.25\,S + 0.35\,P)\big)$$
+$$CRS = \min\big(100,\; 100 \cdot (0.50\,C + 0.10\,S + 0.40\,P)\big)$$
 
 | Thành phần | Công thức | Ý nghĩa |
 |:---|:---|:---|
@@ -385,17 +385,20 @@ flowchart TB
 
 ## 10. Kết quả hiện trạng
 
-### 10.1. Chạy thử đầu-cuối với bộ BKAI làm giàu
+### 10.1. Chạy thử đầu-cuối với bộ dữ liệu tổng hợp tiếng Việt `llm_synthetic_posts_vi.jsonl` (PhoBERT + NER)
+> **Quy ước dữ liệu:** Các tập dữ liệu thuộc nguồn **BKAI** chỉ dùng cho bước **huấn luyện mô hình**; bộ dữ liệu tiếng Việt **`llm_synthetic_posts_vi.jsonl`** được sử dụng để chạy thử nghiệm luồng dữ liệu đầu-cuối.
+
 | Chỉ số | Kết quả |
 |:---|:---|
-| Bản ghi thu thập & đẩy vào Kafka | **5.210 / 5.210**, 0 lỗi, 0 vào spool |
-| Thời gian thu thập | ~57 giây (~90 bản ghi/giây) |
-| Bài viết lưu vào `raw_posts` | **5.150** (snapshot trùng `post_id` được gộp) |
-| Cặp (bài, thương hiệu) được chấm điểm | **104**, thuộc **12/14** thương hiệu |
-| Bản ghi chỉ số `brand_metrics` | **409** |
-| Cảnh báo phát sinh | **5** |
+| Bản ghi thu thập & đẩy vào Kafka | **457 / 457**, 0 lỗi, 0 vào spool (5,50 giây) |
+| Bài viết lưu vào `raw_posts` | **417** (40 snapshot trùng `post_id` được gộp) |
+| Cặp (bài, thương hiệu) được chấm điểm | **449** (trong đó **68** dòng thuộc bài đa thương hiệu, `link_confidence` TB **0,984**) |
+| Phân bố sắc thái (PhoBERT-base-v2) | Tiêu cực: **189 (42,1%)** · Tích cực: **181 (40,3%)** · Trung tính: **79 (17,6%)** |
+| Bài rủi ro cao (`CRS ≥ 70`) / khẩn cấp (`CRS ≥ 85`) | **145** bài / **37** bài (CRS TB **43,43**, đỉnh **94,56**) |
+| Bản ghi chỉ số `brand_metrics` | **979** cửa sổ (đỉnh BCI **100,0** — Cấp 4) |
+| Cảnh báo phát sinh | **8** (6 Cấp 1 tự đóng sau ≥ 60p; **2** đang mở: `vinfast` Cấp 3 BCI 71,7 & `shopee` Cấp 2 BCI 61,6) |
 
-**Nhận xét:** chỉ ~2% bài được chấm điểm vì bộ BKAI là tin tức tổng hợp, phần lớn không nhắc tới 14 thương hiệu giám sát (khảo sát trước đó chỉ 64/5.150 bài có tên thương hiệu). Điều này cho thấy **tầng liên kết hoạt động đúng thiết kế** — không gán bừa thương hiệu cho bài không liên quan. Để kiểm thử sâu phần chấm điểm và cảnh báo, nên dùng bộ dữ liệu LLM (100% bài có thương hiệu).
+**Nhận xét:** Hệ thống chạy ổn định trong cụm Docker với PhoBERT-base-v2 (`pyvi`), NER tiếng Việt (`NlpHUST/ner-vietnamese-electra-base`) và trọng số CRS `0.50/0.10/0.40`, phát hiện chính xác 2 thương hiệu có đợt bùng phát và tự động đóng 6 cảnh báo mức theo dõi khi BCI hạ dưới ngưỡng ≥ 60 phút.
 
 ### 10.2. Mức độ hoàn thiện theo phân hệ
 | Phân hệ | Trạng thái |
@@ -423,7 +426,7 @@ flowchart TB
 | **5. Vận hành hóa** | Cấu hình nguồn bằng JSON, xoay token, thu thập tuần tự liên tục, lưu trữ JSONL, CI |
 | **6. Trực quan** | Chuyển Grafana → Streamlit, thêm Human-in-the-Loop |
 | **7. Làm sạch phạm vi** | Bỏ `brand_query` khỏi liên kết; bỏ YouTube/TikTok |
-| **8. Dữ liệu thử nghiệm** | Notebook làm giàu BKAI, notebook sinh dữ liệu bằng LLM |
+| **8. Dữ liệu thử nghiệm** | Notebook sinh dữ liệu tổng hợp đa nền tảng bằng LLM (`llm_synthetic_posts.jsonl`) |
 | **9. Danh mục tự mở rộng** | NER + LLM phát hiện & đăng ký thương hiệu mới (nhánh feature) |
 
 **Một số quyết định đáng chú ý:**

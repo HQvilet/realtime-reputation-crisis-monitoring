@@ -1,15 +1,15 @@
 {
   "phase": "B",
-  "base_checkpoint": "xlm-roberta-base",
-  "phase_a_encoder": "/content/drive/MyDrive/crisis_monitoring/models/phase_a_xlm_roberta/shared_encoder",
+  "base_checkpoint": "vinai/phobert-base-v2",
+  "word_segmenter": "pyvi",
+  "phase_a_encoder": "/content/drive/MyDrive/crisis_monitoring/models/phase_a_phobert/shared_encoder",
   "max_len": 256,
   "num_epochs": 8,
   "batch_size": 16,
-  "lr_backbone": 1e-05,
+  "lr_backbone": 1.5e-05,
   "lr_heads": 0.0003,
-  "best_val_avg_f1": 0.5566556067705054,
-  "best_crisis_threshold": 0.6,
-  "best_spam_threshold": 0.3,
+  "best_val_avg_f1": 0.7006902125900805,
+  "best_crisis_threshold": 0.45,
   "sentiment_map": {
     "0": "negative",
     "1": "neutral",
@@ -41,98 +41,81 @@
   "onnx_outputs": [
     "logits_sentiment",
     "logits_emotion",
-    "logits_crisis",
-    "logits_spam"
+    "logits_crisis"
   ],
-  "onnx_int8_path": "/content/drive/MyDrive/crisis_monitoring/models/phase_b_domain/crisis_model_int8.onnx",
+  "onnx_int8_path": "/content/drive/MyDrive/crisis_monitoring/models/phase_b_phobert_domain/crisis_model_int8.onnx",
   "training_history": [
     {
       "epoch": 1,
-      "loss": 2.274826190909561,
-      "f1_sentiment": 0.7656014059351365,
-      "f1_emotion": 0.5528835064881317,
-      "f1_crisis": 0.23317042862035564,
-      "f1_spam": 0.3333333333333333,
+      "loss": 1.6769872137478419,
+      "f1_sentiment": 0.765210355987055,
+      "f1_emotion": 0.5953455151959466,
+      "f1_crisis": 0.3039663649588554,
       "crisis_threshold": 0.5,
-      "spam_threshold": 0.4,
-      "avg_f1": 0.47124716859423926
+      "avg_f1": 0.5548407453806189
     },
     {
       "epoch": 2,
-      "loss": 1.994141274568986,
-      "f1_sentiment": 0.7760204125641715,
-      "f1_emotion": 0.5815191076906192,
-      "f1_crisis": 0.37524950200199636,
-      "f1_spam": 0.35294117647058826,
+      "loss": 1.2554827223018723,
+      "f1_sentiment": 0.7836927691834998,
+      "f1_emotion": 0.6436011108038716,
+      "f1_crisis": 0.4776276509478148,
       "crisis_threshold": 0.6,
-      "spam_threshold": 0.4,
-      "avg_f1": 0.5214325496818438
+      "avg_f1": 0.6349738436450622
     },
     {
       "epoch": 3,
-      "loss": 1.9194021979156806,
-      "f1_sentiment": 0.7843585690422539,
-      "f1_emotion": 0.6414331653518204,
-      "f1_crisis": 0.4371943290515838,
-      "f1_spam": 0.36363636363636365,
+      "loss": 1.2495160394785356,
+      "f1_sentiment": 0.7811124154022289,
+      "f1_emotion": 0.6398947122802012,
+      "f1_crisis": 0.5341229167194271,
       "crisis_threshold": 0.6,
-      "spam_threshold": 0.3,
-      "avg_f1": 0.5566556067705054
+      "avg_f1": 0.6517100148006191
     },
     {
       "epoch": 4,
-      "loss": 1.9092370125712181,
-      "f1_sentiment": 0.7811813791971923,
-      "f1_emotion": 0.6329502388052085,
-      "f1_crisis": 0.4843063222006514,
-      "f1_spam": 0.2857142857142857,
+      "loss": 1.3218791065167408,
+      "f1_sentiment": 0.7971017238481366,
+      "f1_emotion": 0.6652408866524118,
+      "f1_crisis": 0.5614467400107339,
       "crisis_threshold": 0.6,
-      "spam_threshold": 0.6,
-      "avg_f1": 0.5460380564793345
+      "avg_f1": 0.6745964501704274
     },
     {
       "epoch": 5,
-      "loss": 2.0755767864840373,
-      "f1_sentiment": 0.7735555536276669,
-      "f1_emotion": 0.6239789401745013,
-      "f1_crisis": 0.5188901533813919,
-      "f1_spam": 0.2962962962962963,
+      "loss": 1.4723421846117293,
+      "f1_sentiment": 0.7922519361375281,
+      "f1_emotion": 0.7003989004966348,
+      "f1_crisis": 0.6017218138604558,
       "crisis_threshold": 0.6,
-      "spam_threshold": 0.45,
-      "avg_f1": 0.5531802358699641
+      "avg_f1": 0.6981242168315395
     },
     {
       "epoch": 6,
-      "loss": 2.282046847805685,
-      "f1_sentiment": 0.7724471459840925,
-      "f1_emotion": 0.6384937604263763,
-      "f1_crisis": 0.5272724843302242,
-      "f1_spam": 0.2608695652173913,
+      "loss": 1.47842680069865,
+      "f1_sentiment": 0.7862779877621401,
+      "f1_emotion": 0.6899885043401106,
+      "f1_crisis": 0.6168125424564168,
       "crisis_threshold": 0.6,
-      "spam_threshold": 0.5,
-      "avg_f1": 0.549770738989521
+      "avg_f1": 0.6976930115195558
     },
     {
       "epoch": 7,
-      "loss": 2.3186262316849766,
-      "f1_sentiment": 0.771836074984689,
-      "f1_emotion": 0.6524238021479877,
-      "f1_crisis": 0.532777606585257,
-      "f1_spam": 0.2608695652173913,
-      "crisis_threshold": 0.6,
-      "spam_threshold": 0.5,
-      "avg_f1": 0.5544767622338312
+      "loss": 1.4993179537812058,
+      "f1_sentiment": 0.8002000887954964,
+      "f1_emotion": 0.6860646153038813,
+      "f1_crisis": 0.6078390106065384,
+      "crisis_threshold": 0.55,
+      "avg_f1": 0.6980345715686388
     },
     {
       "epoch": 8,
-      "loss": 2.340123413168654,
-      "f1_sentiment": 0.7707262658821498,
-      "f1_emotion": 0.6467705550468835,
-      "f1_crisis": 0.5334919990019468,
-      "f1_spam": 0.2608695652173913,
-      "crisis_threshold": 0.6,
-      "spam_threshold": 0.45,
-      "avg_f1": 0.5529645962870928
+      "loss": 1.5127201408756024,
+      "f1_sentiment": 0.7994830536189235,
+      "f1_emotion": 0.69077796165797,
+      "f1_crisis": 0.611809622493348,
+      "crisis_threshold": 0.45,
+      "avg_f1": 0.7006902125900805
     }
   ]
 }

@@ -1,5 +1,5 @@
 """Candidate Generation Engine: Cascade Tier 1 (Metadata) -> Tier 2 (Exact Aho-Corasick)
--> Tier 3 (Fuzzy Matching) -> Tier 4 (XLM-RoBERTa NER with heuristic fallback).
+-> Tier 2 (Vietnamese NER with heuristic fallback).
 """
 
 from __future__ import annotations
@@ -140,7 +140,7 @@ class CandidateGenerator:
         Loaded BrandRegistry instance.
     ner_model:
         Optional pre-constructed NERModel. If None, a new one is created
-        with default settings (lazy-loads ``Davlan/xlm-roberta-base-ner-hrl``).
+        with default settings (lazy-loads ``NlpHUST/ner-vietnamese-electra-base``).
         Pass ``ner_model=None`` and set ``use_ner=False`` to skip NER entirely.
     use_ner:
         Whether to run Tier 4 NER at all. Defaults to True.
@@ -246,11 +246,11 @@ class CandidateGenerator:
     def generate_tier4_ner(
         self, display_text: str, existing_candidates: List[CandidateMention]
     ) -> List[CandidateMention]:
-        """Tier 4: XLM-RoBERTa NER (with regex heuristic fallback).
+        """Tier 2: Vietnamese NER (with regex heuristic fallback).
 
         Strategy
         --------
-        1. Try XLM-RoBERTa NER pipeline → extract ORG / MISC spans.
+        1. Try Vietnamese NER pipeline → extract ORG / MISC spans.
         2. If model is unavailable, fall back to regex heuristics.
         3. For each detected span:
            a. Skip if already covered by an exact/fuzzy match.
@@ -374,7 +374,7 @@ class CandidateGenerator:
         # Exact matching (Aho-Corasick)
         t_exact = self.generate_tier2_exact(lower_text)
 
-        # XLM-RoBERTa NER (with heuristic fallback)
+        # Vietnamese NER (with heuristic fallback)
         t_ner = self.generate_tier4_ner(display_text, t_exact)
 
         return t_exact + t_ner

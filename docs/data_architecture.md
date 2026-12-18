@@ -19,7 +19,7 @@ flowchart LR
 ```
 
 1. **Thu thập & Chuẩn hóa (Ingestion):** Nhận JSON từ Apify Actor hoặc adapter crawler khác, chuẩn hóa schema mà không bịa giá trị cho dữ liệu thiếu, gán khóa Kafka theo `post_id` và đẩy vào topic `raw_mentions`. Giá trị thiếu `followers`/`verified` được giữ là `null`; bộ tính điểm áp dụng fallback nghiệp vụ khi cần.
-2. **Làm giàu & Đánh giá (Enrichment):** PySpark Streaming làm sạch văn bản, chạy chuỗi liên kết thực thể (4-tier), gọi mô hình XLM-RoBERTa ONNX để gán nhãn đa nhiệm, tính toán $CRS$ của từng bài viết.
+2. **Làm giàu & Đánh giá (Enrichment):** PySpark Streaming làm sạch văn bản, chạy chuỗi liên kết thực thể 2 tầng, gọi mô hình PhoBERT ONNX để gán nhãn đa nhiệm, tính toán $CRS$ của từng bài viết.
 3. **Cộng gộp thời gian (Sliding Windows):** Nhóm các bài viết theo cửa sổ trượt (5m, 15m, 60m, 24h) cho từng thương hiệu, phát hiện đột biến so với đường cơ sở 14 ngày và tính chỉ số $BCI$.
 4. **Lưu trữ nén (Storage):** Ghi nhận vào TimescaleDB. Sau 7 ngày, hệ thống tự động kích hoạt thuật toán nén cột theo `brand_id` nhằm giảm tải tài nguyên I/O đĩa cứng.
 5. **Lưu trữ dài hạn & Xóa (Retention):** Dữ liệu chi tiết tương tác thô (`engagement_snapshots`) tự động xóa sau 30 ngày; các bài viết đã phân loại (`posts_scored`) được lưu trữ 90 ngày phục vụ huấn luyện lại; chỉ số tổng hợp (`brand_metrics`) được lưu trữ vĩnh viễn.
@@ -246,7 +246,7 @@ Lưu vết sự kiện cảnh báo đã phát sinh, phục vụ gửi thông bá
 Mọi tín hiệu đầu vào đều được chuẩn hóa về miền giá trị $[0, 1]$ trước khi nạp vào các mô hình tính điểm:
 
 ### 4.1. Tín hiệu nội dung văn bản ($C$)
-Trích xuất hoàn toàn tự động từ mô hình XLM-RoBERTa đa nhiệm:
+Trích xuất hoàn toàn tự động từ mô hình PhoBERT-base-v2 đa nhiệm:
 
 | Tín hiệu | Khoảng giá trị | Nguồn trích xuất & Ý nghĩa |
 |:---|:---:|:---|
@@ -284,7 +284,7 @@ Hệ thống phân định rõ hai tầng đánh giá: **Cấp bài viết đơn
 
 Điểm $CRS \in [0, 100]$ phản ánh mức độ nguy hiểm của một bài viết cụ thể. Mô hình cung cấp các xác suất sentiment, emotion, crisis type và spam; `severity_topic` là trọng số lớn nhất của các nhãn `crisis_type` có xác suất sigmoid vượt ngưỡng kích hoạt. Bốn nhãn nhạy cảm (`product_safety`, `fraud`, `data_breach`, `legal`) có ngưỡng thấp hơn các nhãn còn lại để ưu tiên recall. Đây không phải đầu phân loại severity:
 
-$$CRS = \min\Big(100,\; 100 \cdot (0.40\,C + 0.25\,S + 0.35\,P)\Big)$$
+$$CRS = \min\Big(100,\; 100 \cdot (0.50\,C + 0.10\,S + 0.40\,P)\Big)$$
 
 Trong đó:
 1. **Rủi ro nội dung ($C$):**

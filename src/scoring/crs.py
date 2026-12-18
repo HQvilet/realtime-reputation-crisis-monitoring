@@ -6,7 +6,7 @@ Implements the per-post scoring model documented in
     C = 0.50*neg + 0.20*max(anger, disgust) + 0.30*severity_topic
     S = 0.70*author_reach + 0.30*verified
     P = 0.50*velocity + 0.25*acceleration + 0.25*engagement
-    CRS = min(100, 100 * (0.40*C + 0.25*S + 0.35*P))
+    CRS = min(100, 100 * (0.50*C + 0.10*S + 0.40*P))
 
 plus the content gate (``neg_prob < 0.30`` caps CRS at 20) and the hard floor
 (severe, high-confidence crisis from a trusted source is forced to >= 70).
@@ -238,7 +238,7 @@ def compute_crs(
 
     raw = min(
         100.0,
-        100.0 * (0.40 * content_risk + 0.25 * source_risk + 0.35 * propagation_risk),
+        100.0 * (0.50 * content_risk + 0.10 * source_risk + 0.40 * propagation_risk),
     )
 
     content_gated = neg_prob < CONTENT_GATE_NEG_PROB

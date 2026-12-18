@@ -1,12 +1,11 @@
-"""XLM-RoBERTa NER wrapper for Tier 4 entity detection.
+"""Vietnamese NER wrapper for Tier 2 entity detection.
 
-Loads a pre-trained multilingual NER model (Davlan/xlm-roberta-base-ner-hrl)
+Loads a pre-trained Vietnamese NER model (NlpHUST/ner-vietnamese-electra-base)
 and exposes a simple interface to extract ORG / MISC entity spans from text.
 
 The module uses a lazy-load singleton pattern so the model is only loaded
-once per process (heavy: ~1.1 GB of fp32 weights). It degrades gracefully to
-the original heuristic regex fallback when ``transformers`` / ``torch`` is not
-installed.
+once per process. It degrades gracefully to the heuristic regex fallback
+when ``transformers`` / ``torch`` is not installed.
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ _pipeline_instance = None
 _pipeline_load_attempted = False
 
 # Default model — can be overridden via NERModel(model_name=...)
-DEFAULT_MODEL = "Davlan/xlm-roberta-base-ner-hrl"
+DEFAULT_MODEL = "NlpHUST/ner-vietnamese-electra-base"
 
 # NER labels we care about for brand / org detection
 TARGET_LABELS = {"ORG", "MISC"}
@@ -81,7 +80,7 @@ class NERModel:
     ----------
     model_name:
         HuggingFace model identifier. Defaults to
-        ``Davlan/xlm-roberta-base-ner-hrl`` (multilingual).
+        ``NlpHUST/ner-vietnamese-electra-base`` (Vietnamese).
     device:
         ``'cpu'`` (default) or ``'cuda'``.
     min_score:

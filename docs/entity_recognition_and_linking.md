@@ -13,7 +13,7 @@ Trong hệ thống giám sát danh tiếng và phát hiện khủng hoảng th�
 
 ### 1.1. Mục tiêu cốt lõi
 1. **Định danh chính xác thực thể mục tiêu (`brand_id`):** Xác định bài viết đang nói về thương hiệu nào trong danh mục thương hiệu giám sát.
-2. **Lọc sớm (Early Filtering):** Loại bỏ ngay các bài viết generic (không nhắc đến thương hiệu nào) trước khi nạp vào mô hình Deep Learning XLM-RoBERTa, giúp **tiết kiệm hơn 60% chi phí tính toán CPU/GPU**.
+2. **Lọc sớm (Early Filtering):** Loại bỏ ngay các bài viết generic (không nhắc đến thương hiệu nào) trước khi nạp vào mô hình Deep Learning PhoBERT, giúp **tiết kiệm hơn 60% chi phí tính toán CPU/GPU**.
 3. **Phân tách thực thể đa thương hiệu (Target-dependent Separation):** Phân định rạch ròi cảm xúc nhắm vào từng thương hiệu khi bài viết đề cập nhiều bên cùng lúc (ví dụ so sánh giữa *Grab* và *Be*, hoặc *Shopee* và *Lazada*).
 
 ### 1.2. Các thách thức đặc thù trên mạng xã hội Việt Nam
@@ -33,7 +33,7 @@ Quy trình nhận diện và liên kết thực thể được thiết kế theo
 flowchart TD
     RAW["Bài viết thô từ Kafka<br/>(post_id, text, url)"] --> STEP1["1. Chuẩn Hóa Văn Bản (TextNormalizer)<br/>- Unicode NFC, làm sạch URL/Email<br/>- Tách hashtag (#ShopeeLuaDao -> Shopee Lừa Đảo)<br/>- Rút gọn ký tự lặp, giải mã teencode, chuẩn hóa không dấu"]
 
-    STEP1 --> STEP2["2. Sinh Ứng Viên 2 Tầng (CandidateGenerator)<br/>- Exact Matching (Aho-Corasick O(N))<br/>- Heuristics / NER (tiền tố tổ chức / XLM-R NER)"]
+    STEP1 --> STEP2["2. Sinh Ứng Viên 2 Tầng (CandidateGenerator)<br/>- Exact Matching (Aho-Corasick O(N))<br/>- Heuristics / NER (tiền tố tổ chức / NER tiếng Việt)"]
 
     STEP2 --> STEP3["3. Khử Nhập Nhằng Ngữ Cảnh (EntityDisambiguator)<br/>- Cắt cửa sổ ngữ cảnh +/- 80 ký tự<br/>- Khớp từ khóa chỉ dẫn (Contextual Cues)<br/>- Tính link_confidence & Phân ngưỡng 2 mức"]
 
@@ -43,7 +43,7 @@ flowchart TD
 
     AUTOLINK --> STEP4["4. Định Dạng Phụ Thuộc Mục Tiêu (TargetSentimentFormatter)<br/>- Xác định vai trò: Primary vs Competitor<br/>- Bọc thẻ thực thể: [E] Tên Thương Hiệu [/E]<br/>- Tách bản ghi riêng cho từng thương hiệu"]
 
-    STEP4 --> OUTPUT["Đầu Ra Sẵn Sàng Cho XLM-RoBERTa & posts_scored"]
+    STEP4 --> OUTPUT["Đầu Ra Sẵn Sàng Cho PhoBERT & posts_scored"]
 ```
 
 ---
@@ -179,7 +179,7 @@ Trong đó:
    - `competitor`: Thương hiệu đối thủ hoặc bên thứ hai được đem ra đối chiếu.
 2. **Bọc thẻ thực thể mục tiêu (`format_target_text`):**
    - Bao quanh các vị trí xuất hiện của thực thể mục tiêu bằng cặp token đặc biệt `[E]` và `[/E]`.
-   - Sinh ra 2 bản ghi riêng biệt nạp vào mô hình XLM-RoBERTa:
+   - Sinh ra 2 bản ghi riêng biệt nạp vào mô hình PhoBERT:
      - **Bản ghi 1 (Target: Shopee):**  
        `"Giao hàng bên [E] Shopee [/E] nhanh và cẩn thận, còn bên Lazada thì làm mất đơn của tôi mãi không giải quyết."`  
        $\implies$ Dự đoán: `sentiment = positive`, $\text{neg\_prob} = 0.05$.

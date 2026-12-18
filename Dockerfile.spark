@@ -63,12 +63,12 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # Runtime dependencies of the streaming job:
 #   pyspark/pyarrow/pandas   Kafka source + mapInPandas Arrow batches
 #   psycopg2-binary          batch upserts into TimescaleDB/PostgreSQL
-#   onnxruntime/transformers Phase-B int8 inference + fast XLM-R tokenizer
+#   onnxruntime/transformers Phase-B PhoBERT int8 inference + tokenizer
 #   numpy                    array ops shared by ONNX and pandas
-#   rapidfuzz                fuzzy tier of the 4-tier entity linker
+#   pyvi                     Vietnamese word segmentation for PhoBERT
 #   scikit-learn/joblib      Isotonic calibrators (*.pkl artifacts)
-#   sentencepiece/tiktoken   XLM-R tokenizer fallbacks (slow <-> tiktoken)
-#   protobuf                 sentencepiece/tokenizers proto runtime
+#   sentencepiece/tiktoken   tokenizer dependencies
+#   protobuf                 tokenizers proto runtime
 COPY requirements.spark.txt /tmp/requirements.spark.txt
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r /tmp/requirements.spark.txt
@@ -94,7 +94,7 @@ s.stop()" "$KAFKA_CONNECTOR" \
 # image layer (HF_HOME=/app/.cache/huggingface).
 RUN if [ "$PRELOAD_NER_MODEL" = "true" ]; then \
         python -c "from transformers import pipeline; \
-pipeline('ner', model='Davlan/xlm-roberta-base-ner-hrl', aggregation_strategy='simple')"; \
+pipeline('ner', model='NlpHUST/ner-vietnamese-electra-base', aggregation_strategy='simple')"; \
     fi
 
 # Application code. Only the files needed by the Spark job are copied; models

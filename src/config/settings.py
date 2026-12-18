@@ -126,7 +126,7 @@ class Settings:
             ner_enabled=os.getenv("NER_ENABLED", "true").strip().lower()
             not in {"0", "false", "no", "off"},
             ner_model_name=os.getenv(
-                "NER_MODEL_NAME", "Davlan/xlm-roberta-base-ner-hrl"
+                "NER_MODEL_NAME", "NlpHUST/ner-vietnamese-electra-base"
             ).strip(),
             phase_b_model_dir=os.getenv("PHASE_B_MODEL_DIR", "models/phase_b_domain"),
             crisis_threshold_default=float(

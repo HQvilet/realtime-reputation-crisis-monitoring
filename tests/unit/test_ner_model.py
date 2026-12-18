@@ -1,6 +1,6 @@
 """Unit tests for the NER module (ner_model.py).
 
-These tests run fully offline — they do NOT load the actual XLM-RoBERTa model.
+These tests run fully offline — they do NOT load the actual NER model.
 Instead, they test:
   1. heuristic_ner() — the pure-regex fallback, always available.
   2. NERSpan dataclass construction.

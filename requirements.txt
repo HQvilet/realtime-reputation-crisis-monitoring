@@ -17,6 +17,7 @@ sentencepiece
 tiktoken
 protobuf>=4.25
 vncorenlp
+pyvi
 rapidfuzz
 onnxruntime
 joblib

@@ -32,7 +32,7 @@ flowchart TD
     end
 
     subgraph C4["4. NLP & Inference Engine"]
-        M11["Shared XLM-RoBERTa Encoder"]
+        M11["Shared PhoBERT Encoder"]
         M12["4 Multi-Task Heads"]
         M13["Probability Calibrator"]
         M14["ONNX Runtime int8 Engine"]
@@ -108,7 +108,7 @@ flowchart TD
 #### b. Bộ Sinh Ứng Viên 2 Tầng (`CandidateGenerator`)
 Sinh danh sách ứng viên thương hiệu theo mô hình phân tầng hình phễu dựa trên nội dung văn bản:
 1. **Exact Matching (Aho-Corasick):** Sử dụng máy tự động Aho-Corasick quét đồng thời hàng nghìn biến thể tên thương hiệu, tên sản phẩm có dấu và không dấu trong thời gian $O(N)$ tuyến tính theo độ dài bài viết.
-2. **Heuristic / NER:** Nhận diện thực thể tổ chức bằng XLM-RoBERTa NER hoặc heuristic tiền tố (*hãng*, *công ty*, *sàn*, *ứng dụng*).
+2. **Heuristic / NER:** Nhận diện thực thể tổ chức bằng mô hình NER tiếng Việt (`NlpHUST/ner-vietnamese-electra-base`) hoặc heuristic tiền tố (*hãng*, *công ty*, *sàn*, *ứng dụng*).
 
 #### c. Khử Nhập Nhằng Ngữ Cảnh (`EntityDisambiguator`)
 - Giải quyết hiện tượng từ viết tắt đa nghĩa (Ambiguous Acronyms). Ví dụ: từ khóa `VF` có thể là *VinFast* hoặc là *Voice of Friends*, từ `BE` có thể là *hãng xe Be* hoặc động từ tiếng Anh *be*.
@@ -127,14 +127,14 @@ Sinh danh sách ứng viên thương hiệu theo mô hình phân tầng hình ph
 
 ### 2.4. Thành Phần 4: Lớp Suy Luận NLP & Mô Hình Học Sâu (NLP & Inference Engine)
 - **Quy trình huấn luyện:** Tinh chỉnh mô hình phân loại đa nhiệm 2 pha
-- **Kiến trúc mô hình cốt lõi:** Multi-Task XLM-RoBERTa (backbone `xlm-roberta-base`, 278 triệu tham số, từ điển 250.000 subwords).
+- **Kiến trúc mô hình cốt lõi:** Multi-Task PhoBERT (backbone `vinai/phobert-base-v2`, ~135 triệu tham số, từ điển 64.001 BPE tokens, tách từ tiếng Việt bằng `pyvi`).
 - **Quy trình huấn luyện 2 pha (Two-Phase Training):**
   - **Pha A (Đa ngôn ngữ công khai):** Tiền huấn luyện đa nhiệm xoay tua trên các bộ ngữ liệu lớn: Tiếng Việt (UIT-VSFC, UIT-VSMEC, UIT-VISFD) và Tiếng Anh (TweetEval, GoEmotions). Áp dụng kỹ thuật lấy mẫu cân bằng nhiệt độ ($T = 2.0$) để ngôn ngữ nhiều dữ liệu không lấn át tiếng Việt.
   - **Pha B (Miền doanh nghiệp):** Tinh chỉnh 4 đầu phân loại sentiment, emotion, crisis type và spam trên tập dữ liệu bài viết gán nhãn doanh nghiệp với tốc độ học phân tầng (Backbone: $5 \times 10^{-6}$, 4 Heads: $2 \times 10^{-4}$).
 
 ```mermaid
 flowchart TD
-    INPUT["Văn bản đã bọc nhãn:<br/>... [E] VinFast [/E] lỗi trạm sạc ..."] --> BACKBONE["Shared Encoder:<br/>XLM-RoBERTa Base (278M params)"]
+    INPUT["Văn bản tách từ (pyvi):<br/>... VinFast lỗi trạm_sạc ..."] --> BACKBONE["Shared Encoder:<br/>PhoBERT-base-v2 (135M params)"]
     BACKBONE --> H1["Head 1: Sentiment<br/>(3 lớp: neg, neu, pos)"]
     BACKBONE --> H2["Head 2: Emotion<br/>(7 nhãn đa nhãn)"]
     BACKBONE --> H3["Head 3: Crisis Type<br/>(12 nhãn Taxonomy đa gán)"]
@@ -146,7 +146,7 @@ flowchart TD
     H4 --> CAL2["Isotonic Calibrator<br/>(spam_prob)"]
 ```
 
-`severity_topic` là trọng số suy ra từ đầu `crisis_type` đa nhãn theo taxonomy bên dưới, không phải đầu phân loại severity của XLM-RoBERTa.
+`severity_topic` là trọng số suy ra từ đầu `crisis_type` đa nhãn theo taxonomy bên dưới, không phải đầu phân loại severity của PhoBERT.
 
 #### Taxonomy 12 Loại Khủng Hoảng Doanh Nghiệp:
 | Loại khủng hoảng (`crisis_type`) | Dấu hiệu đặc trưng | Trọng số `severity_topic` |
@@ -190,7 +190,7 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
 - **Nhiệm vụ:**
   - Nhận luồng thông điệp từ Kafka `raw_mentions`.
   - Phân tán dữ liệu tới các Executor bằng hàm `mapInPandas` để nạp mô hình ONNX Runtime int8 một lần duy nhất vào bộ nhớ tiến trình (Worker process memory), tránh overhead nạp lại mô hình.
-  - Tính toán điểm $CRS$ cho từng bài viết đơn lẻ ($100 \cdot (0.40\,C + 0.25\,S + 0.35\,P)$, kèm `velocity`/`acceleration` từ `engagement_snapshots`) rồi kiểm tra các quy tắc Cổng (Gating) và Sàn (Hard Floor).
+  - Tính toán điểm $CRS$ cho từng bài viết đơn lẻ ($100 \cdot (0.50\,C + 0.10\,S + 0.40\,P)$, kèm `velocity`/`acceleration` từ `engagement_snapshots`) rồi kiểm tra các quy tắc Cổng (Gating) và Sàn (Hard Floor).
   - Khử trùng lặp nội dung chiến dịch (Bot Campaign) bằng thuật toán băm MinHash LSH (`src/processing/duplicate_detector.py`): nếu phát hiện nhiều bài giống nhau trên $70\%$ (trong cùng micro-batch hoặc đối chiếu `raw_posts` gần đây) thì gắn cờ `is_duplicate = True` và gán `cluster_id` chung để gom cụm và lọc trên dashboard.
   - Tổng hợp cửa sổ trượt (`5m`, `15m`, `60m`, `24h`) theo `brand_metrics`, đối chiếu baseline 14 ngày để tính $BCI$ và `is_anomaly`, đồng thời đánh giá máy trạng thái cảnh báo (`src/alerts/dispatcher.py`) với anti-flapping cooldown.
 
@@ -229,4 +229,4 @@ Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** v�
   - LLM chỉ được chạy ngoại tuyến (Batch Offline) trong các trường hợp:
     1. **Tự động tóm tắt nguyên nhân:** Định kỳ mỗi 15 phút, tiến trình nền đọc các cảnh báo mới phát sinh trong bảng `alerts`, nạp các bài viết có $CRS$ cao nhất cho LLM để tạo ra bản tóm tắt ngắn gọn (3 - 5 câu) về nguyên nhân cốt lõi và đề xuất hành động cho ban lãnh đạo.
     2. **Khám phá chủ đề mới:** Phát hiện các từ lóng hoặc cách gọi châm biếm mới của cộng đồng mạng đối với thương hiệu để tự động đề xuất bổ sung vào `brand_registry`.
-    3. **Human-in-the-Loop Feedback:** Khi chuyên viên trực đánh giá cờ `feedback_correct = False` (báo động giả) trên Streamlit Dashboard, các mẫu này được tự động gắn nhãn lưu trữ để đưa vào đợt huấn luyện lại (Retraining) mô hình XLM-RoBERTa hàng tháng.
+    3. **Human-in-the-Loop Feedback:** Khi chuyên viên trực đánh giá cờ `feedback_correct = False` (báo động giả) trên Streamlit Dashboard, các mẫu này được tự động gắn nhãn lưu trữ để đưa vào đợt huấn luyện lại (Retraining) mô hình PhoBERT định kỳ.

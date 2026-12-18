@@ -53,12 +53,12 @@ flowchart TD
             N2["Candidate Generator (4 Tiers)<br/>(Metadata -> Aho-Corasick -> Fuzzy -> NER)"]
             N3["Contextual Disambiguator<br/>(Cues matching, Thresholding >= 0.8)"]
             N4["Target-Dependent Formatter<br/>(Bọc nhãn [E]...[/E], phân tách Primary/Competitor)"]
-            N5["Multi-Task XLM-RoBERTa (ONNX int8)<br/>(Sentiment, Emotion, Crisis Type, Spam)"]
+            N5["Multi-Task PhoBERT (ONNX int8)<br/>(Sentiment, Emotion, Crisis Type)"]
             N6["Calibrated Probability<br/>(Isotonic Regression ECE <= 0.05)"]
         end
 
         subgraph SCORING["Tính Toán Chỉ Số Khủng Hoảng"]
-            S1["Crisis Risk Score (CRS)<br/>100 * (0.40 C + 0.25 S + 0.35 P)"]
+            S1["Crisis Risk Score (CRS)<br/>100 * (0.50 C + 0.10 S + 0.40 P)"]
             S2["Sliding Windows Aggregation<br/>(5m, 15m, 60m, 24h)"]
             S3["Anomaly Burst Detection<br/>(Z-Score, EWMA, CUSUM, MinHash LSH)"]
             S4["Brand Crisis Index (BCI)<br/>(0.30 A_vol + 0.25 A_neg + 0.30 A_crit + 0.15 A_diff)"]
@@ -156,7 +156,7 @@ sequenceDiagram
    - Đóng gói thẻ thực thể phụ thuộc mục tiêu `[E] Thương hiệu [/E]` và phân định vai trò `primary` hay `competitor`.
 
 4. **Giai đoạn 4 - Suy luận AI Đa nhiệm (Deep Learning NLP Inference):**
-   - Mô hình nền tảng **XLM-RoBERTa** được lượng tử hóa sang **ONNX int8**, chạy suy luận đa luồng phân tán trên các Spark Executor thông qua `mapInPandas`.
+   - Mô hình nền tảng **PhoBERT-base-v2** được lượng tử hóa sang **ONNX int8**, chạy suy luận đa luồng phân tán trên các Spark Executor thông qua `mapInPandas`.
    - Dự đoán đồng thời 4 nhiệm vụ: Sentiment, Emotion (7 nhãn đa nhãn), Crisis Type (12 nhóm đa nhãn), Spam Detection.
    - `severity_topic` là trọng số taxonomy lớn nhất của các nhãn `crisis_type` vượt ngưỡng; bốn nhóm nhạy cảm dùng ngưỡng thấp hơn. Mô hình không có đầu phân loại severity.
    - Đầu ra xác suất được cân chỉnh qua hàm **Isotonic Regression** đảm bảo $ECE \le 0.05$.

@@ -10,7 +10,7 @@ Dự án xây dựng nền tảng giám sát danh tiếng và phát hiện khủ
 - Phát hiện bất thường theo cửa sổ trượt thời gian và kích hoạt cảnh báo
 
 ## Kiến trúc hệ thống
-Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Structured Streaming (Entity Linking + MinHash/LSH Dedup + Phase-B XLM-RoBERTa ONNX + Snapshot Propagation/CRS + BCI Windows + Alerts) → PostgreSQL/TimescaleDB & Kafka (`alerts`) / Webhook → Streamlit Dashboard
+Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Structured Streaming (Entity Linking + Phase-B PhoBERT ONNX + Snapshot Propagation/CRS + BCI Windows + Alerts) → PostgreSQL/TimescaleDB & Kafka (`alerts`) / Webhook → Streamlit Dashboard
 
 ## Cấu trúc dự án
 - `docs/`: tài liệu kiến trúc, ghi chú nghiên cứu và hướng dẫn vận hành
@@ -33,7 +33,7 @@ Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Stru
 
 ```powershell
 python -m src.processing.post_analysis `
-  --input data/samples/news_ingestion_test.jsonl `
+  --input data/samples/llm_synthetic_posts.jsonl `
   --output data/processed/analyzed.jsonl `
   --limit 20
 ```
@@ -44,7 +44,7 @@ Thêm `--no-linking --brand-id vinfast` để bỏ qua bước NER và chấm đ
 
 Lệnh `docker compose up` sẽ chạy trước service one-shot `kafka-init` để tạo sẵn các topic `raw_mentions`, `dead_letter` và `alerts` trước khi Spark khởi động. Nếu thiếu bước này, Spark sẽ báo lỗi `UnknownTopicOrPartitionException` và khởi động lại liên tục.
 
-Kafka UI (http://localhost:8080) chỉ hiển thị consumer group sau khi Spark hoàn tất micro-batch đầu tiên. Ở lần chạy lạnh đầu tiên, micro-batch này cần chờ tải mô hình NER tầng 4 (`Davlan/xlm-roberta-base-ner-hrl`, khoảng ~1.1 GB), nên tab **Consumers** có thể trống trong vài phút. Mô hình được lưu cache trong Docker volume `hf_cache` nên chỉ cần tải một lần duy nhất.
+Kafka UI (http://localhost:8080) chỉ hiển thị consumer group sau khi Spark hoàn tất micro-batch đầu tiên. Ở lần chạy lạnh đầu tiên, micro-batch này cần chờ tải mô hình NER tiếng Việt (`NlpHUST/ner-vietnamese-electra-base`), nên tab **Consumers** có thể trống trong vài phút. Mô hình được lưu cache trong Docker volume `hf_cache` nên chỉ cần tải một lần duy nhất.
 
 ```powershell
 # Kiểm tra consumer group, partition và độ trễ lag (tên lấy từ KAFKA_CONSUMER_GROUP)

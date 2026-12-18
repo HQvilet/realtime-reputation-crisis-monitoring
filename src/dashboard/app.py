@@ -204,7 +204,7 @@ def _render_posts_and_entities_screen(
 
 def _render_dashboard() -> None:
     st.title("🛡️ Giám Sát Danh Tiếng & Khủng Hoảng Thời Gian Thực")
-    st.caption("Dữ liệu trực tiếp từ PostgreSQL / TimescaleDB — Spark Structured Streaming + XLM-RoBERTa ONNX")
+    st.caption("Dữ liệu trực tiếp từ PostgreSQL / TimescaleDB — Spark Structured Streaming + PhoBERT ONNX")
 
     try:
         conn = open_connection()

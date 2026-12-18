@@ -1,19 +1,20 @@
-"""ONNX inference for the Phase-B multi-task XLM-RoBERTa classifier.
+"""ONNX inference for the Phase-B multi-task PhoBERT classifier.
 
-The model produced by ``notebooks/training/phase_b_domain_finetune.ipynb`` is a
-single XLM-RoBERTa encoder with four heads:
+The model produced by ``notebooks/training/phase_b_phobert_domain_finetune.ipynb``
+is a single PhoBERT-base-v2 encoder with three heads:
 
-    sentiment (3 classes) | emotion (7, multi-label) | crisis (12, multi-label) | spam (binary)
+    sentiment (3 classes) | emotion (7, multi-label) | crisis (12, multi-label)
 
 Artifacts live in ``models/phase_b_domain``:
 
     crisis_model_int8.onnx    quantized weights (fixed sequence length = 256)
-    phase_b_config.json       label maps + training metadata
+    phase_b_config.json       label maps + training metadata (word_segmenter=pyvi)
     sentiment_calibrators.pkl Isotonic one-vs-rest calibrators (optional)
-    shared_encoder_v2/        tokenizer files (tokenizer.json)
+    shared_encoder_v2/        PhoBERT tokenizer files (vocab.txt, bpe.codes, ...)
 
-Inference is deliberately torch-free: ``onnxruntime`` + the fast tokenizer are
-enough, which keeps the Spark executor image small and startup fast.
+Inference is deliberately torch-free: ``onnxruntime`` + the PhoBERT tokenizer
+(with optional ``pyvi`` word segmentation) are enough, keeping the Spark
+executor image small and startup fast.
 """
 
 from __future__ import annotations
@@ -73,12 +74,16 @@ class ModelNotAvailableError(RuntimeError):
 
 
 def model_files_present(model_dir: os.PathLike | str | None = None) -> bool:
-    """True when the ONNX graph, config and tokenizer are all on disk."""
+    """True when the ONNX graph, config and tokenizer files are all on disk."""
     directory = Path(model_dir) if model_dir else DEFAULT_MODEL_DIR
+    tok_dir = directory / TOKENIZER_DIRNAME
+    has_tokenizer = (
+        (tok_dir / "vocab.txt").is_file() and (tok_dir / "bpe.codes").is_file()
+    ) or (tok_dir / "tokenizer.json").is_file()
     return (
         (directory / ONNX_FILENAME).is_file()
         and (directory / CONFIG_FILENAME).is_file()
-        and (directory / TOKENIZER_DIRNAME / "tokenizer.json").is_file()
+        and has_tokenizer
     )
 
 
@@ -159,6 +164,8 @@ class CrisisClassifier:
         self.crisis_types: tuple[str, ...] = DEFAULT_CRISIS_TYPES
         self.model_version = "phase_b_domain"
         self.max_len = int(max_len) if max_len else DEFAULT_MAX_LEN
+        self.word_segmenter: Optional[str] = None
+        self._base_checkpoint: str = "vinai/phobert-base-v2"
 
     # ------------------------------------------------------------------
     # Loading
@@ -180,7 +187,12 @@ class CrisisClassifier:
         if self.requested_max_len is None:
             self.max_len = int(config.get("max_len") or DEFAULT_MAX_LEN)
         best_f1 = config.get("best_val_avg_f1")
-        checkpoint = config.get("base_checkpoint", "xlm-roberta-base")
+        checkpoint = config.get("base_checkpoint", "vinai/phobert-base-v2")
+        self._base_checkpoint = str(checkpoint)
+        segmenter = config.get("word_segmenter")
+        if segmenter is None and "phobert" in self._base_checkpoint.lower():
+            segmenter = "pyvi"
+        self.word_segmenter = str(segmenter).lower() if segmenter else None
         self.model_version = (
             f"phase_b_domain/{checkpoint}/avg_f1={float(best_f1):.4f}"
             if isinstance(best_f1, (int, float))
@@ -227,10 +239,13 @@ class CrisisClassifier:
         if len(input_shape) == 2 and isinstance(input_shape[1], int):
             self.max_len = int(input_shape[1])
 
-        # tokenizer.json is enough; use_fast avoids sentencepiece/protobuf.
+        tok_dir = self.model_dir / TOKENIZER_DIRNAME
+        use_fast = (tok_dir / "tokenizer.json").is_file() and (
+            "phobert" not in self._base_checkpoint.lower()
+        )
         self._tokenizer = AutoTokenizer.from_pretrained(
-            str(self.model_dir / TOKENIZER_DIRNAME),
-            use_fast=True,
+            str(tok_dir),
+            use_fast=use_fast,
         )
 
         if self.use_calibrators:
@@ -310,6 +325,16 @@ class CrisisClassifier:
             model_version=self.model_version,
         )
 
+    def _segment_texts(self, texts: Sequence[str]) -> List[str]:
+        if self.word_segmenter != "pyvi":
+            return list(texts)
+        try:
+            from pyvi import ViTokenizer
+        except ImportError:
+            logger.warning("pyvi is not installed; skipping Vietnamese word segmentation")
+            return list(texts)
+        return [ViTokenizer.tokenize(t) for t in texts]
+
     def classify(
         self,
         texts: Sequence[str],
@@ -329,12 +354,14 @@ class CrisisClassifier:
                 cleaned.append(value)
 
         if not pending:
-            # Config is needed for label names, but the 280 MB ONNX session is not.
+            # Config is needed for label names, but the ONNX session is not.
             self._load_config()
             return [self._empty_result() for _ in texts]
 
         self._load()
         assert self._session is not None and self._tokenizer is not None
+
+        cleaned = self._segment_texts(cleaned)
 
         for start in range(0, len(cleaned), max(1, batch_size)):
             chunk = cleaned[start : start + batch_size]
