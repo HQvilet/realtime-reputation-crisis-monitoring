@@ -91,6 +91,7 @@ class MultilingualEntityLinker:
         expand_teencode: bool = True,
         context_window_chars: int = 80,
         use_ner: Optional[bool] = None,
+        disambiguation_mode: Optional[str] = None,
     ):
         if registry is not None:
             self.registry = registry
@@ -121,7 +122,11 @@ class MultilingualEntityLinker:
             # back to the regex heuristic (Tier 4). Useful for fast smoke tests.
             use_ner=settings.ner_enabled if use_ner is None else use_ner,
         )
-        self.disambiguator = EntityDisambiguator(self.registry, context_window_chars=context_window_chars)
+        self.disambiguator = EntityDisambiguator(
+            self.registry,
+            context_window_chars=context_window_chars,
+            mode=disambiguation_mode,
+        )
         self.target_formatter = TargetSentimentFormatter()
 
     def link_entities(self, post_dict: Dict[str, Any]) -> EntityLinkingResult:

@@ -110,8 +110,16 @@ def compute_bci(
     unique_authors: int,
     platform_count: int,
     baseline: Optional[BaselineStats] = None,
+    unique_clusters: Optional[int] = None,
+    high_risk_clusters: Optional[int] = None,
+    active_platforms: Optional[int] = None,
+    has_author_ids: bool = True,
 ) -> BCIResult:
-    """Compute Brand Crisis Index (BCI) for one brand window."""
+    """Compute Brand Crisis Index (BCI) for one brand window.
+
+    Adapts volume, critical-count, and diversity components when clustering
+    or platform/author metadata is partially unavailable.
+    """
     if volume <= 0:
         return BCIResult(
             bci=0.0,
@@ -129,7 +137,18 @@ def compute_bci(
     std_vol = max(float(base.std_vol), 1.0)
     std_neg = max(float(base.std_neg), 0.05)
 
-    volume_zscore = (float(volume) - float(base.mean_vol)) / std_vol
+    effective_volume = (
+        0.7 * float(unique_clusters) + 0.3 * float(volume)
+        if unique_clusters is not None and unique_clusters > 0
+        else float(volume)
+    )
+    effective_n_high = (
+        float(high_risk_clusters)
+        if high_risk_clusters is not None
+        else float(n_high)
+    )
+
+    volume_zscore = (effective_volume - float(base.mean_vol)) / std_vol
     smoothed_neg_share = (
         float(volume) * float(neg_share) + NEG_SHARE_PRIOR_WEIGHT * float(base.mean_neg)
     ) / (float(volume) + NEG_SHARE_PRIOR_WEIGHT)
@@ -138,12 +157,15 @@ def compute_bci(
     a_vol = _clip(volume_zscore / 5.0)
     a_neg = _clip(neg_zscore / 3.0)
     a_crit = _clip(
-        float(n_high) / 5.0 + (0.2 if float(max_crs) >= EMERGENCY_CRS_THRESHOLD else 0.0)
+        effective_n_high / 5.0 + (0.2 if float(max_crs) >= EMERGENCY_CRS_THRESHOLD else 0.0)
     )
-    a_diff = (
-        0.5 * min(1.0, float(platform_count) / 4.0)
-        + 0.5 * min(1.0, float(unique_authors) / 20.0)
-    )
+
+    platform_denom = float(max(1, min(4, active_platforms))) if active_platforms is not None else 4.0
+    platform_ratio = min(1.0, float(platform_count) / platform_denom)
+    if has_author_ids:
+        a_diff = 0.5 * platform_ratio + 0.5 * min(1.0, float(unique_authors) / 20.0)
+    else:
+        a_diff = platform_ratio
 
     bci = max(
         0.0,

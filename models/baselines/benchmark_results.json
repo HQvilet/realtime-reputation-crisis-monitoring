@@ -1,0 +1,126 @@
+{
+  "dataset": "data\\training\\bkai_labeled_12_crisis_v2_final.jsonl",
+  "total_samples": 5147,
+  "train_samples": 4375,
+  "val_samples": 772,
+  "seed": 42,
+  "models": [
+    {
+      "model": "TF-IDF + LogisticRegression",
+      "f1_sentiment": 0.724,
+      "f1_emotion": 0.6038,
+      "f1_crisis_macro": 0.5601,
+      "avg_f1": 0.6293,
+      "crisis_threshold": 0.35,
+      "latency_ms_per_post": 0.23,
+      "crisis_per_class_f1": {
+        "product_safety": 0.5,
+        "fraud": 0.7921,
+        "data_breach": 0.5926,
+        "legal": 0.8337,
+        "executive_scandal": 0.5,
+        "discrimination": 0.5294,
+        "ethics_env": 0.4459,
+        "operational": 0.5368,
+        "product_quality": 0.2667,
+        "customer_service": 0.5,
+        "pricing": 0.619,
+        "financial_risk": 0.6053
+      }
+    },
+    {
+      "model": "TF-IDF + LinearSVC (SVM)",
+      "f1_sentiment": 0.7121,
+      "f1_emotion": 0.5803,
+      "f1_crisis_macro": 0.562,
+      "avg_f1": 0.6181,
+      "crisis_threshold": 0.25,
+      "latency_ms_per_post": 0.3,
+      "crisis_per_class_f1": {
+        "product_safety": 0.5747,
+        "fraud": 0.8062,
+        "data_breach": 0.6842,
+        "legal": 0.8558,
+        "executive_scandal": 0.3871,
+        "discrimination": 0.3478,
+        "ethics_env": 0.4667,
+        "operational": 0.6056,
+        "product_quality": 0.2963,
+        "customer_service": 0.4,
+        "pricing": 0.6061,
+        "financial_risk": 0.713
+      }
+    },
+    {
+      "model": "TF-IDF + LightGBM",
+      "f1_sentiment": 0.687,
+      "f1_emotion": 0.5568,
+      "f1_crisis_macro": 0.4645,
+      "avg_f1": 0.5694,
+      "crisis_threshold": 0.3,
+      "latency_ms_per_post": 0.36,
+      "crisis_per_class_f1": {
+        "product_safety": 0.5,
+        "fraud": 0.7961,
+        "data_breach": 0.6471,
+        "legal": 0.8426,
+        "executive_scandal": 0.2105,
+        "discrimination": 0.25,
+        "ethics_env": 0.5,
+        "operational": 0.5882,
+        "product_quality": 0.1111,
+        "customer_service": 0.0,
+        "pricing": 0.4615,
+        "financial_risk": 0.6667
+      }
+    },
+    {
+      "model": "PhoBERT-base-v2 ONNX int8",
+      "f1_sentiment": 0.7407,
+      "f1_emotion": 0.6441,
+      "f1_crisis_macro": 0.6036,
+      "avg_f1": 0.6628,
+      "crisis_threshold": 0.3,
+      "latency_ms_per_post": 102.31,
+      "crisis_per_class_f1": {
+        "product_safety": 0.597,
+        "fraud": 0.7687,
+        "data_breach": 0.7097,
+        "legal": 0.8571,
+        "executive_scandal": 0.5161,
+        "discrimination": 0.4375,
+        "ethics_env": 0.537,
+        "operational": 0.6026,
+        "product_quality": 0.2222,
+        "customer_service": 0.7059,
+        "pricing": 0.5641,
+        "financial_risk": 0.7257
+      }
+    },
+    {
+      "model": "Ensemble (PhoBERT 0.5 + tfidf_lr 0.5)",
+      "f1_sentiment": 0.778,
+      "f1_emotion": 0.667,
+      "f1_crisis_macro": 0.628,
+      "avg_f1": 0.691,
+      "crisis_threshold": 0.45,
+      "latency_ms_per_post": 102.54,
+      "crisis_per_class_f1": {
+        "product_safety": 0.6111,
+        "fraud": 0.7875,
+        "data_breach": 0.75,
+        "legal": 0.8615,
+        "executive_scandal": 0.6061,
+        "discrimination": 0.5,
+        "ethics_env": 0.5417,
+        "operational": 0.6667,
+        "product_quality": 0.24,
+        "customer_service": 0.625,
+        "pricing": 0.5806,
+        "financial_risk": 0.7664
+      },
+      "alpha": 0.5,
+      "classical_backend": "tfidf_lr"
+    }
+  ]
+}

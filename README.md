@@ -17,8 +17,9 @@ Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Stru
 - `src/`: mã nguồn các module nghiệp vụ (`ingestion`, `processing`, `models`, `scoring`, `streaming`, `storage`, `alerts`, `dashboard`, `config`)
 - `configs/`: cấu hình cho Kafka, Spark, PostgreSQL và nguồn thu thập (`ingestion_sources.json`)
 - `data/`: dữ liệu thô, dữ liệu đã xử lý và các file mẫu
-- `notebooks/`: phân tích khám phá, thu thập dữ liệu mẫu và huấn luyện mô hình
-- `scripts/`: script khởi tạo CSDL, demo và triển khai
+- `training/`: script huấn luyện local (`train_phobert_local.py`) và các notebook Colab (`training/notebooks/`)
+- `notebooks/`: phân tích khám phá và danh mục thương hiệu (`brand_registry.jsonl`)
+- `scripts/`: script khởi tạo CSDL, replay JSONL (`run_ingestion_jsonl.py`), kiểm chứng sự cố thật (`collect_and_validate_incidents.py`), tính IAA Kappa (`compute_iaa_kappa.py`), demo và triển khai
 - `tests/`: unit test và integration test
 
 ## Hướng dẫn chạy nhanh
@@ -33,7 +34,7 @@ Apify / Reddit / JSONL → Kafka (`raw_mentions` / `dead_letter`) → Spark Stru
 
 ```powershell
 python -m src.processing.post_analysis `
-  --input data/samples/llm_synthetic_posts.jsonl `
+  --input data/samples/test2.jsonl `
   --output data/processed/analyzed.jsonl `
   --limit 20
 ```

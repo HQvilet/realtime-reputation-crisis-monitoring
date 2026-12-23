@@ -49,10 +49,10 @@ class FakeClassifier:
                 "product_quality": 0.30,
                 "customer_service": 0.25,
                 "pricing": 0.10,
-                "other": 0.50,
+                "financial_risk": 0.50,
             },
             top_emotion="anger",
-            top_crisis="other",
+            top_crisis="financial_risk",
             model_version=self.model_version,
         )
 
@@ -88,7 +88,7 @@ def test_analyze_scores_the_default_brand_and_activates_crisis_labels():
     assert [item.crisis_type for item in scored.activated] == [
         "fraud",
         "legal",
-        "other",
+        "financial_risk",
     ]
     assert scored.severity == 1.0
     assert analysis["brands"].keys() == {"vinfast"}

@@ -37,7 +37,7 @@ SEVERITY_WEIGHTS: Dict[str, float] = {
     "product_quality": 0.5,
     "customer_service": 0.4,
     "pricing": 0.3,
-    "other": 0.0,
+    "financial_risk": 0.8,
 }
 
 CRISIS_TYPES: tuple[str, ...] = tuple(SEVERITY_WEIGHTS)
@@ -204,41 +204,67 @@ def compute_crs(
     engagement_norm: float = 0.0,
     has_velocity: bool = True,
     has_acceleration: bool = True,
+    has_engagement: bool = True,
+    story_velocity_norm: float = 0.0,
+    has_story_velocity: bool = False,
+    source_tier: Optional[float] = None,
 ) -> CRSResult:
-    """Compute the Crisis Risk Score for one post / brand pair."""
+    """Compute the Crisis Risk Score for one post / brand pair.
+
+    Adapts weights automatically when propagation/engagement signals are
+    absent (e.g., news RSS articles without likes/comments/shares).
+    """
     neg_prob = _clip(neg_prob)
     anger_prob = _clip(anger_prob)
     disgust_prob = _clip(disgust_prob)
     severity = _clip(severity)
-    source_reach = _clip(source_reach)
+    effective_reach = _clip(source_tier) if source_tier is not None else _clip(source_reach)
     velocity_norm = _clip(velocity_norm)
     acceleration_norm = _clip(acceleration_norm)
     engagement_norm = _clip(engagement_norm)
+    story_velocity_norm = _clip(story_velocity_norm)
 
     content_risk = (
         0.50 * neg_prob
         + 0.20 * max(anger_prob, disgust_prob)
         + 0.30 * severity
     )
-    source_risk = 0.70 * source_reach + 0.30 * (1.0 if verified else 0.0)
-    if has_velocity and has_acceleration:
+    source_risk = 0.70 * effective_reach + 0.30 * (1.0 if verified else 0.0)
+
+    w_content, w_source, w_prop = 0.50, 0.10, 0.40
+    if has_engagement:
+        if has_velocity and has_acceleration:
+            propagation_risk = (
+                0.50 * velocity_norm
+                + 0.25 * acceleration_norm
+                + 0.25 * engagement_norm
+            )
+        elif has_velocity:
+            # Single snapshot with estimated v0 (no acceleration yet):
+            # redistribute the 0.25 acceleration weight in 2:1 ratio.
+            propagation_risk = (2.0 / 3.0) * velocity_norm + (1.0 / 3.0) * engagement_norm
+        else:
+            # Single snapshot without trustworthy created_at: conservative
+            # engagement-only fallback.
+            propagation_risk = SINGLE_SNAPSHOT_ENGAGEMENT_FALLBACK_WEIGHT * engagement_norm
+    elif has_story_velocity:
+        # News / no-engagement source with cross-outlet story velocity.
         propagation_risk = (
-            0.50 * velocity_norm
-            + 0.25 * acceleration_norm
-            + 0.25 * engagement_norm
+            0.50 * velocity_norm + 0.50 * story_velocity_norm
+            if has_velocity
+            else story_velocity_norm
         )
-    elif has_velocity:
-        # Single snapshot with estimated v0 (no acceleration yet):
-        # redistribute the 0.25 acceleration weight in 2:1 ratio.
-        propagation_risk = (2.0 / 3.0) * velocity_norm + (1.0 / 3.0) * engagement_norm
     else:
-        # Single snapshot without trustworthy created_at: conservative
-        # engagement-only fallback.
-        propagation_risk = SINGLE_SNAPSHOT_ENGAGEMENT_FALLBACK_WEIGHT * engagement_norm
+        # No engagement and no story propagation signals: renormalize C and S
+        # weights (0.50 / 0.60 and 0.10 / 0.60) so CRS is not capped at 60.
+        propagation_risk = 0.0
+        w_content = 0.50 / 0.60
+        w_source = 0.10 / 0.60
+        w_prop = 0.0
 
     raw = min(
         100.0,
-        100.0 * (0.50 * content_risk + 0.10 * source_risk + 0.40 * propagation_risk),
+        100.0 * (w_content * content_risk + w_source * source_risk + w_prop * propagation_risk),
     )
 
     content_gated = neg_prob < CONTENT_GATE_NEG_PROB
@@ -248,7 +274,7 @@ def compute_crs(
     hard_floor_applied = (
         severity >= HARD_FLOOR_SEVERITY
         and neg_prob >= HARD_FLOOR_NEG_PROB
-        and (verified or source_reach >= HARD_FLOOR_REACH)
+        and (verified or effective_reach >= HARD_FLOOR_REACH)
     )
     if hard_floor_applied:
         raw = max(raw, HARD_FLOOR_CRS)

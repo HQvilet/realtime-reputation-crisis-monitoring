@@ -1,0 +1,104 @@
+﻿sample_id,label_A,label_B,final_label,reason
+bkai_02fac44cc7225639,s=negative;e=fear|sadness;c=,s=negative;e=fear;c=,s=negative;e=fear|sadness;c=,Vụ đâm dao làm một giáo viên thiệt mạng và nâng báo động an ninh: có cả sợ hãi và đau buồn.
+bkai_08228ee83ebce902,s=positive;e=joy|surprise;c=,s=positive;e=neutral;c=,s=positive;e=surprise;c=,Tiêu đề nhấn vào sự bất ngờ về lượng canxi; không có biểu hiện vui rõ rệt.
+bkai_0a0df74539b74cb6,s=negative;e=anger;c=fraud,s=negative;e=anger;c=customer_service,s=negative;e=anger;c=fraud,"Trọng tâm là cuộc gọi, tin nhắn rác có dấu hiệu lừa đảo; không nói về thái độ hay việc giải quyết khiếu nại của CSKH."
+bkai_0bac6f7544a62532,s=positive;e=joy;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,"Bài giới thiệu, khen phim (đánh giá tốt) nên positive; giọng thông tin, không rõ niềm vui."
+bkai_0f35e96e6592dfe7,s=negative;e=anger|sadness;c=pricing|product_quality,s=negative;e=anger;c=pricing|product_quality,s=negative;e=anger;c=pricing|product_quality,Phê phán căn hộ gắn mác cao cấp để nâng giá: tức giận; nỗi buồn chỉ thoáng qua.
+bkai_1148dbc6981c7b3d,s=negative;e=fear|surprise;c=,s=negative;e=fear|surprise;c=operational,s=negative;e=fear|surprise;c=,Thất bại phòng thủ quân sự không phải gián đoạn dịch vụ hay hệ thống theo nghĩa operational.
+bkai_164e675e979dad37,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=,"Tin tiếp khách, trao đổi hợp tác; không có khen chê hay thành tựu cụ thể."
+bkai_1c6dcca33fb388e4,s=negative;e=anger;c=executive_scandal,s=negative;e=anger|disgust;c=executive_scandal,s=negative;e=anger|disgust;c=executive_scandal,"Làn sóng phẫn nộ và tẩy chay: anger|disgust. Cần xem lại executive_scandal (cả hai cùng gán) vì hoa hậu, giám khảo không phải lãnh đạo doanh nghiệp."
+bkai_1cf09151af65a57e,s=negative;e=anger|fear;c=legal,s=negative;e=anger;c=legal,s=negative;e=anger;c=legal,Cảm xúc nổi bật là người dân bức xúc trước hành vi vi phạm.
+bkai_28e7123abbe05ad2,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,"Guideline xếp tin điều tra, bắt giữ vào negative; tường thuật khách quan nên emotion neutral."
+bkai_2cfba59b4710845d,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,Bài ca ngợi tác phẩm và giá trị lý luận: khen ngợi.
+bkai_328f4760cbc60aa1,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=data_breach,s=neutral;e=neutral;c=,"Hội thảo an toàn thông tin; mua bán dữ liệu chỉ được nhắc như bối cảnh, không có vụ rò rỉ cụ thể."
+bkai_344657cb48697a77,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,Tin đề nghị truy tố: thuộc điều tra nên negative.
+bkai_34b122924e8fb2df,s=negative;e=fear|sadness;c=,s=negative;e=sadness;c=product_safety,s=negative;e=fear|sadness;c=,"Hậu quả của việc tẩy chay vaccine, không phải lỗi sản phẩm; có cả sợ hãi và đau buồn."
+bkai_35c80024708b0b57,s=negative;e=fear;c=fraud|legal,s=negative;e=fear;c=fraud,s=negative;e=fear;c=fraud|legal,Lừa đảo mạo danh và công an vào cuộc: đủ fraud và legal.
+bkai_38a5b8a27d4af40c,s=negative;e=anger|sadness;c=ethics_env,s=negative;e=anger;c=ethics_env,s=negative;e=anger;c=ethics_env,Người dân bức xúc (anger); không có biểu hiện buồn rõ.
+bkai_3b125cd44ed18008,s=negative;e=neutral;c=legal,s=negative;e=neutral;c=fraud|legal,s=negative;e=neutral;c=legal,"Sai phạm, làm trái chỉ đạo về đất công; không có hành vi lừa đảo người dùng hay giả mạo."
+bkai_3d46556c2f77b363,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,"Bài kiến thức về rau thơm: thông tin, không khen chê sản phẩm cụ thể."
+bkai_3f00d33d2f2c212c,s=negative;e=surprise;c=executive_scandal|financial_risk,s=negative;e=surprise;c=executive_scandal,s=negative;e=surprise;c=executive_scandal,financial_risk không phù hợp: nguy cơ vỡ nợ của Mỹ chỉ là bối cảnh cho việc phế truất.
+bkai_4062a918d0c3bbdb,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,"Tranh chấp, lấn chiếm đất rừng và xử phạt: tin xấu, pháp lý nên negative."
+bkai_41213e14afff43c5,s=negative;e=anger|sadness;c=fraud|product_quality,s=negative;e=anger|disgust;c=fraud|product_quality,s=negative;e=anger|sadness;c=fraud|product_quality,"Nội dung nhấn vào phí tiền, thất vọng ê chề: tức giận và buồn; không phải ghê tởm."
+bkai_4219cf76ca51e470,s=negative;e=anger|sadness;c=ethics_env|legal,s=negative;e=neutral;c=ethics_env|legal,s=negative;e=neutral;c=ethics_env|legal,"Số liệu và đánh giá của tỉnh về phá rừng, giọng báo cáo nên emotion neutral."
+bkai_4a1e83f1762d1e4e,s=positive;e=joy;c=,s=positive;e=neutral;c=,s=positive;e=neutral;c=,"Bài tổng kết thành tích: positive, giọng trang trọng, không rõ niềm vui."
+bkai_4c5598183bc650c2,s=negative;e=anger;c=legal,s=negative;e=anger;c=ethics_env|legal,s=negative;e=anger;c=legal,"ethics_env dành cho môi trường, đạo đức kinh doanh, lao động; vụ công an bắn dê thuộc pháp lý."
+bkai_4da774c264d21f64,s=negative;e=fear;c=financial_risk,s=negative;e=surprise;c=financial_risk,s=negative;e=surprise;c=financial_risk,"Con số lỗ lớn trên mỗi xe gây ngạc nhiên; không có giọng đe dọa, lo sợ."
+bkai_4db73c9b8ca2160f,s=negative;e=fear;c=data_breach|operational,s=neutral;e=neutral;c=data_breach,s=negative;e=fear;c=data_breach|operational,"Cảnh báo tấn công mạng làm lộ dữ liệu và gián đoạn cung ứng: negative, fear, cả hai nhóm."
+bkai_50195af6e27b817b,s=negative;e=fear;c=,s=neutral;e=neutral;c=,s=negative;e=fear;c=,"Thông tin độc hại, mạng xã hội bị EU khiển trách, con tin bị đe dọa: negative, fear."
+bkai_5106598333c96069,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,"Bài kỷ niệm, ghi nhận thành công của tỉnh: positive."
+bkai_520c5ad57d40cce2,s=negative;e=fear;c=data_breach|fraud,s=negative;e=fear;c=data_breach,s=negative;e=fear;c=data_breach|fraud,Ứng dụng giả mạo để phát tán mã độc: vừa giả mạo (fraud) vừa lấy dữ liệu (data_breach).
+bkai_578404ccc802c5bf,s=negative;e=fear|sadness;c=fraud|legal,s=negative;e=fear;c=fraud,s=negative;e=fear;c=fraud|legal,"Thiếu niên hoảng sợ vì bị lừa bán, công an tiếp nhận vụ việc; buồn không nổi bật."
+bkai_57e0f2014c84c853,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,Bắt giữ nghi phạm trộm cắp: negative theo tiêu chí điều tra.
+bkai_5b8efa0bd9e9010b,s=negative;e=fear;c=fraud,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,"Hàng xách tay rớt giá, bị siết nhập khẩu: tin xấu, pháp lý. Hàng giả chỉ là rủi ro nhắc thêm; giọng bài không gây sợ."
+bkai_5c4b7dd767326336,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,"Bắt giữ, điều tra tàng trữ ma túy: negative."
+bkai_624d94ca9b751d82,s=negative;e=fear;c=fraud,s=positive;e=joy;c=fraud,s=negative;e=fear;c=fraud,"Bài về thủ đoạn lừa đảo mang tính cảnh báo rủi ro, dù vụ này được ngăn chặn."
+bkai_63550f080163c891,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,"Bài gợi ý, đánh giá tốt các mẫu sạc: positive."
+bkai_645d58ff0d02cf67,s=negative;e=neutral;c=executive_scandal|legal,s=negative;e=neutral;c=executive_scandal|financial_risk|legal,s=negative;e=neutral;c=executive_scandal|legal,Khởi tố cựu lãnh đạo: legal và executive_scandal. Thiệt hại trong vụ án không phải khủng hoảng tài chính của doanh nghiệp.
+bkai_66a2e2c0f2178047,s=negative;e=fear|surprise;c=financial_risk,s=negative;e=surprise;c=financial_risk,s=negative;e=surprise;c=financial_risk,Bài phân tích nhấn vào sự sụp đổ bất ngờ; không kích động lo sợ.
+bkai_69b603b794756f10,s=negative;e=anger|fear;c=ethics_env|legal,s=negative;e=neutral;c=ethics_env|legal,s=negative;e=neutral;c=ethics_env|legal,"Văn bản chỉ đạo xử lý khai thác vàng trái phép, giọng hành chính."
+bkai_70c1c47041e8947e,s=negative;e=sadness|surprise;c=,s=negative;e=disgust|sadness;c=product_quality,s=negative;e=sadness|surprise;c=product_quality,Người nhận hụt hẫng và giật mình vì bánh sắp hết hạn: sadness|surprise; bánh sắp hết hạn là vấn đề chất lượng.
+bkai_7bc7c9e3d41282b4,s=negative;e=anger;c=executive_scandal|legal,s=negative;e=neutral;c=executive_scandal|fraud|legal,s=negative;e=neutral;c=legal|executive_scandal,"Tường thuật phiên tòa về đấu thầu, nhận hối lộ: không phải lừa đảo người dùng; giọng khách quan."
+bkai_7d757d229371b38a,s=negative;e=anger|fear;c=pricing,s=negative;e=neutral;c=fraud,s=negative;e=anger;c=fraud|pricing,"Lôi kéo người già mua hàng giá cao, cơ quan phải ngăn chặn: có cả fraud và pricing."
+bkai_7eb4ea0049795d62,s=negative;e=anger|fear;c=fraud|legal,s=negative;e=fear;c=fraud|legal,s=negative;e=fear;c=fraud|legal,"Số tiền và số nạn nhân gây giật mình, mang tính cảnh báo: fear."
+bkai_807797392c0d93b8,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,Bài nghiên cứu mang giọng ca ngợi di sản tư tưởng: positive.
+bkai_80b5881b4454643f,s=negative;e=anger;c=legal,s=negative;e=anger;c=executive_scandal,s=negative;e=anger;c=legal,Đầu bếp không phải lãnh đạo doanh nghiệp theo định nghĩa; cơ quan chức năng vào cuộc nên legal.
+bkai_841d7ef327cddbb2,s=negative;e=neutral;c=legal,s=negative;e=surprise;c=legal,s=negative;e=neutral;c=legal,"Tin vi phạm giao thông, hầu tòa; tường thuật, không nhấn vào sự bất ngờ."
+bkai_8446a99769f5048a,s=negative;e=fear;c=ethics_env|legal,s=neutral;e=neutral;c=ethics_env|legal,s=negative;e=neutral;c=ethics_env|legal,Kiện tụng về khí hậu nên negative; bài tường thuật nên emotion neutral.
+bkai_8a42de5f68c42400,s=neutral;e=neutral;c=,s=negative;e=neutral;c=product_quality,s=neutral;e=neutral;c=,Thông báo sửa chữa đường (kỹ thuật); đường bộ không phải sản phẩm của product_quality.
+bkai_8c64b2ccb84df6fc,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=product_safety,s=neutral;e=neutral;c=product_safety,Chủ đề chính là tác hại sức khỏe của thuốc lá mới: product_safety.
+bkai_8c85f5e412cdecff,s=positive;e=joy;c=,s=positive;e=neutral;c=,s=positive;e=neutral;c=,Chính sách nhân văn: positive; phỏng vấn giải thích nên emotion neutral.
+bkai_8df11e207a5dce8d,s=negative;e=fear|sadness;c=,s=negative;e=sadness;c=,s=negative;e=fear;c=,Bài nêu lo ngại về già hóa và kinh tế: fear; không có giọng đau buồn.
+bkai_8f4a3045eea82e7b,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,"Phỏng vấn nhấn mạnh cơ hội, vị thế mới: positive."
+bkai_95e91fdfdd75daae,s=negative;e=anger|disgust;c=,s=negative;e=anger|disgust;c=product_quality,s=negative;e=anger|disgust;c=product_quality,"Phim bị chê kém, khán giả tẩy chay: sản phẩm kém chất lượng, không gây nguy hiểm."
+bkai_96925ed0fb485bc1,s=negative;e=fear|sadness;c=,s=negative;e=fear;c=,s=negative;e=fear|sadness;c=,Tấn công nhà ngoại giao và con tin thiệt mạng: sợ hãi và đau buồn.
+bkai_9b393859b8bc586b,s=negative;e=anger|fear;c=data_breach|fraud|legal,s=neutral;e=neutral;c=fraud|legal,s=negative;e=neutral;c=fraud|legal,Bắt đối tượng chiếm đoạt tiền qua ATM: negative. Lấy mã OTP từng người để lừa không phải rò rỉ dữ liệu hệ thống.
+bkai_9cdbd76a366c954e,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,Bài tôn vinh sứ mệnh doanh nhân: positive.
+bkai_9df64868dc14b88d,s=positive;e=neutral;c=,s=positive;e=joy;c=,s=positive;e=neutral;c=,Mô hình được đánh giá hiệu quả: positive; giọng thông tin nên emotion neutral.
+bkai_a261bd8918a1248a,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=discrimination,s=neutral;e=neutral;c=discrimination,Bài nói về định kiến và đối xử bất công theo giới: discrimination.
+bkai_a2b655aa35f23d39,s=negative;e=disgust|fear;c=product_safety,s=negative;e=disgust|surprise;c=product_safety,s=negative;e=disgust|fear;c=product_safety,Chuyên gia lo ngại mất vệ sinh: ghê và sợ.
+bkai_a2c4f73c04c456a7,s=negative;e=fear|sadness;c=legal,s=negative;e=sadness|surprise;c=customer_service|product_safety,s=negative;e=fear|sadness;c=legal,"Sản phụ tử vong, thanh tra vào cuộc: legal. Không phải lỗi sản phẩm hay CSKH."
+bkai_a3426ac2befd295e,s=negative;e=anger;c=ethics_env|operational,s=negative;e=anger;c=ethics_env,s=negative;e=anger;c=ethics_env|operational,Công nhân đình công làm đình trệ sản xuất: ethics_env (lao động) và operational.
+bkai_a3b4b242bdc774cf,s=negative;e=fear;c=financial_risk|pricing,s=negative;e=fear|sadness;c=financial_risk|pricing,s=negative;e=fear;c=financial_risk|pricing,"Doanh nghiệp lo lắng, sợ phá sản: fear."
+bkai_a457ee525881c9c3,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,Tiêu đề nêu tăng trưởng ổn định: tin tích cực.
+bkai_a47ac4929a1178d2,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=,"Tin phường ra quân, mang tính thông báo hoạt động."
+bkai_a6ca09fbb36d9553,s=negative;e=anger;c=legal,s=negative;e=neutral;c=legal,s=negative;e=neutral;c=legal,"Tin xử phạt, tường thuật khách quan."
+bkai_a91ed163609ed863,s=negative;e=anger;c=ethics_env|operational,s=negative;e=anger;c=legal,s=negative;e=anger;c=ethics_env|legal,"Khiếu kiện đông người (legal), đình công do nợ lương, bảo hiểm (ethics_env); không có sự cố hệ thống."
+bkai_b5ccba41f7d9ab5c,s=negative;e=fear|sadness;c=financial_risk,s=neutral;e=neutral;c=financial_risk,s=negative;e=neutral;c=financial_risk,"Nhiều doanh nghiệp ngừng hoạt động là tin xấu; bài cân bằng, có tín hiệu lạc quan nên emotion neutral."
+bkai_b60500e55aa52721,s=negative;e=anger;c=pricing,s=negative;e=anger;c=legal|pricing,s=negative;e=anger;c=legal|pricing,Lạm thu (pricing) và thanh tra Bộ trả lời (legal).
+bkai_b75f0b5658c33bb2,s=negative;e=fear;c=,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,"Cảnh báo hành vi vi phạm pháp luật: negative, legal; giọng khuyến cáo, không gây sợ."
+bkai_b92a0bed350ee53d,s=positive;e=joy;c=,s=positive;e=neutral;c=,s=positive;e=neutral;c=,"Bài hướng tới điều tích cực: positive, chủ yếu là ý kiến chia sẻ nên emotion neutral."
+bkai_bafac252de721110,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,"Báo cáo thanh tra, phát hiện vi phạm: negative."
+bkai_bc0b051b0c962794,s=negative;e=anger;c=fraud|legal,s=negative;e=neutral;c=fraud|legal,s=negative;e=neutral;c=fraud|legal,"Thông báo truy tìm của công an, giọng khách quan."
+bkai_bf59fb317991ea01,s=negative;e=anger|sadness;c=,s=negative;e=anger|sadness;c=fraud,s=negative;e=anger|sadness;c=,Câu chuyện nghề của ca sĩ; việc bầu sô lừa khán giả chỉ là kỷ niệm cũ.
+bkai_c3ebad83735955e1,s=positive;e=joy|surprise;c=,s=positive;e=surprise;c=,s=positive;e=surprise;c=,Cách chế biến lạ gây tò mò: surprise.
+bkai_c417d4c0b2a567d1,s=negative;e=fear;c=,s=negative;e=fear;c=legal,s=negative;e=fear;c=,Khuyến cáo về nguy cơ tai nạn do tụ tập; không có vụ xử lý pháp lý cụ thể.
+bkai_c53d3e20e2c068e9,s=positive;e=joy;c=,s=positive;e=joy;c=ethics_env,s=positive;e=joy;c=,"Tin hoạt động bảo vệ môi trường tích cực, không phải khủng hoảng ethics_env."
+bkai_c606342b8a543549,s=negative;e=sadness;c=,s=negative;e=anger|sadness;c=,s=negative;e=sadness;c=,"Chuyện kể chủ yếu gợi buồn, thương cảm."
+bkai_c7c60cbb252e351c,s=negative;e=fear|sadness;c=product_safety,s=negative;e=fear;c=product_safety,s=negative;e=fear;c=product_safety,Phụ huynh lo ngại ngộ độc: fear; không có biểu hiện đau buồn.
+bkai_c846efe11e458e63,s=negative;e=fear;c=,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=,"Giới thiệu danh mục chương trình phát thanh, không có thái độ rõ."
+bkai_cacfa54c3806d5e6,s=negative;e=fear|sadness;c=,s=negative;e=fear;c=,s=negative;e=fear|sadness;c=,"Tai nạn chết người và nguy cơ mất an toàn: sợ hãi, đau buồn."
+bkai_caeb3910d785ac8b,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,Khởi tố nhóm đua xe: negative.
+bkai_ccc14efbea62dda6,s=negative;e=fear|sadness;c=financial_risk,s=negative;e=sadness;c=financial_risk,s=negative;e=sadness;c=financial_risk,"Thất nghiệp, vỡ mộng: buồn là cảm xúc chính."
+bkai_cd356abb8240fdd8,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=legal,s=neutral;e=neutral;c=,Họp giao ban định kỳ; số liệu án chỉ là một phần báo cáo.
+bkai_cfc12872b427922d,s=neutral;e=neutral;c=discrimination,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=,Bản tin thể thao tổng hợp; phân biệt chủng tộc chỉ là một mục phụ.
+bkai_d0046eedb24765b9,s=negative;e=anger|fear;c=legal,s=negative;e=fear;c=legal,s=negative;e=anger|fear;c=legal,"Đe dọa, xịt sơn để đòi nợ: tức giận và sợ hãi."
+bkai_d03d9b8071c125c4,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,Cưỡng chế thu hồi đất bị chiếm dụng: negative.
+bkai_d232f8477844db1e,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,"Bắt giữ, điều tra ma túy: negative."
+bkai_d57a0335e1baa33c,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=positive;e=neutral;c=,Bài nhấn vào kết quả đạt được: positive.
+bkai_d8d19f13ec0afca7,s=positive;e=neutral;c=,s=neutral;e=neutral;c=,s=neutral;e=neutral;c=,"Tin hội nghị giao ban, chỉ đạo công việc; không khen chê rõ."
+bkai_e1d15b468413739c,s=negative;e=fear;c=fraud,s=positive;e=joy;c=fraud,s=negative;e=fear;c=fraud,"Vụ lừa đảo dù được ngăn chặn vẫn là cảnh báo rủi ro: negative, fear."
+bkai_e2d70f9053da1d41,s=positive;e=joy;c=,s=positive;e=joy|sadness;c=,s=positive;e=joy|sadness;c=,"Vừa có nghị lực đáng mừng vừa có quá khứ bị kỳ thị, buồn chán."
+bkai_e4466345c762ef61,s=negative;e=fear|sadness;c=legal,s=negative;e=fear;c=legal,s=negative;e=fear;c=legal,Chủ đề bắt cóc trẻ em gây sợ là chính.
+bkai_e528700019e5de08,s=neutral;e=neutral;c=fraud,s=negative;e=anger;c=fraud,s=negative;e=neutral;c=fraud,Cuộc gọi lừa đảo lộng hành là cảnh báo rủi ro; bài tường thuật biện pháp nên emotion neutral.
+bkai_e54f8c74ef52a723,s=negative;e=sadness;c=legal|operational,s=negative;e=sadness;c=operational,s=negative;e=sadness;c=legal|operational,"Công ty từng bị xử phạt (legal), chợ ngừng hoạt động (operational)."
+bkai_e5fcd7f98e821387,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,Khởi tố vận chuyển heroin: negative.
+bkai_e83cba1db47cca8f,s=negative;e=anger|disgust;c=discrimination,s=negative;e=anger;c=discrimination,s=negative;e=anger;c=discrimination,Khán giả phẫn nộ: anger là cảm xúc được nêu rõ.
+bkai_e99680012cbd3cb1,s=negative;e=neutral;c=executive_scandal|fraud|legal,s=negative;e=neutral;c=financial_risk|fraud|legal,s=negative;e=neutral;c=executive_scandal|fraud|legal,Lãnh đạo doanh nghiệp bị cáo buộc khai khống: executive_scandal; chưa có vỡ nợ hay chậm trả.
+bkai_ebe6cb8389f8542e,s=negative;e=fear;c=financial_risk,s=neutral;e=neutral;c=financial_risk,s=negative;e=neutral;c=financial_risk,Phân tích rủi ro tín dụng bất động sản: cảnh báo rủi ro; giọng chuyên môn.
+bkai_ef6055c56be58bb6,s=positive;e=joy;c=,s=positive;e=joy|surprise;c=,s=positive;e=joy;c=,Trở lại sau nguy kịch: vui mừng; sự ngạc nhiên không nổi bật.
+bkai_f035e55eff765f7d,s=negative;e=neutral;c=legal,s=neutral;e=neutral;c=legal,s=negative;e=neutral;c=legal,Thi hành án thu hồi đất lấn chiếm: negative.
+bkai_f8da9d08b64c0cc9,s=negative;e=anger|fear;c=fraud|legal,s=negative;e=fear;c=fraud|legal,s=negative;e=fear;c=fraud|legal,"Nạn nhân hoang mang, mang tính cảnh báo: fear."
+bkai_fd29150226006811,s=negative;e=anger|fear;c=fraud,s=negative;e=fear;c=fraud,s=negative;e=fear;c=fraud,Khuyến cáo chính thức về lừa đảo: fear; không có giọng phẫn nộ.
+bkai_ff52a4937c8427ad,s=negative;e=anger;c=fraud|legal,s=negative;e=neutral;c=fraud|legal,s=negative;e=neutral;c=fraud|legal,"Tin bắt giữ, tường thuật khách quan."
+bkai_ff9a743fd0b958fe,s=positive;e=neutral;c=,s=neutral;e=neutral;c=ethics_env,s=positive;e=neutral;c=,Đoàn giám sát đánh giá cao công tác môi trường; không có vi phạm nên không gán ethics_env.

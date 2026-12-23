@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from src.alerts.dispatcher import evaluate_alert_transition
+from src.alerts.dispatcher import _extract_top_crisis_and_posts, evaluate_alert_transition
 
 
 def test_creates_alert_when_level_reaches_threshold_and_none_open():
@@ -63,3 +63,23 @@ def test_resolves_alert_after_60m_below_threshold():
         cooldown_minutes=60,
     )
     assert decision.action == "resolve"
+
+
+def test_extract_top_crisis_reads_type_key_from_posts_scored():
+    class _FakeCur:
+        def execute(self, sql, params):
+            pass
+
+        def fetchall(self):
+            return [
+                {"post_id": "p1", "crs": 80.0, "crisis_type": [{"type": "legal", "prob": 0.8}]},
+                {"post_id": "p2", "crs": 75.0, "crisis_type": [{"type": "legal", "prob": 0.7}]},
+                {"post_id": "p3", "crs": 65.0, "crisis_type": [{"type": "fraud", "prob": 0.6}]},
+            ]
+
+    now = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
+    top_crisis, top_posts = _extract_top_crisis_and_posts(
+        _FakeCur(), brand_id="vng", window_start=now - timedelta(hours=1), window_end=now
+    )
+    assert top_crisis == "legal"
+    assert top_posts == ["p1", "p2", "p3"]

@@ -105,7 +105,12 @@ services:
       # and lets the first micro-batch run immediately.
       NER_ENABLED: ${NER_ENABLED:-true}
       NER_MODEL_NAME: ${NER_MODEL_NAME:-NlpHUST/ner-vietnamese-electra-base}
+      DISAMBIGUATION_MODE: ${DISAMBIGUATION_MODE:-semantic}
+      CLASSIFIER_BACKEND: ${CLASSIFIER_BACKEND:-ensemble}
+      ENSEMBLE_CLASSICAL_BACKEND: ${ENSEMBLE_CLASSICAL_BACKEND:-tfidf_lr}
+      ENSEMBLE_PHOBERT_WEIGHT: ${ENSEMBLE_PHOBERT_WEIGHT:-0.50}
       PHASE_B_MODEL_DIR: /app/models/phase_b_domain
+      BASELINE_MODEL_DIR: /app/models/baselines
       CRISIS_THRESHOLD_DEFAULT: ${CRISIS_THRESHOLD_DEFAULT:-0.50}
       CRISIS_THRESHOLD_SENSITIVE: ${CRISIS_THRESHOLD_SENSITIVE:-0.35}
       POSTGRES_HOST: postgres

@@ -1,8 +1,8 @@
 """Test-run the ingestion pipeline from a local JSONL file into Kafka (raw_mentions).
 
 Examples:
-    python scripts/run_ingestion_jsonl.py --input data/samples/llm_synthetic_posts.jsonl --reset-offset
-    python scripts/run_ingestion_jsonl.py --input data/samples/bkai_enriched_posts.jsonl --limit 100 --reset-offset
+    python scripts/run_ingestion_jsonl.py --input data/samples/test2.jsonl --reset-offset
+    python scripts/run_ingestion_jsonl.py --input data/samples/test1.jsonl --platform news --limit 100 --reset-offset
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--input",
-        default="data/samples/llm_synthetic_posts.jsonl",
-        help="Path to input JSONL file (default: data/samples/llm_synthetic_posts.jsonl).",
+        default="data/samples/test2.jsonl",
+        help="Path to input JSONL file (default: data/samples/test2.jsonl).",
     )
     parser.add_argument(
         "--name",

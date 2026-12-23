@@ -162,7 +162,7 @@ flowchart TD
 | `product_quality` | Hàng lỗi kỹ thuật, hỏng hóc nhanh, hàng giả, hàng nhái | **0.5** |
 | `customer_service` | Thái độ nhân viên khiếm nhã, từ chối hoặc chậm trễ giải quyết bảo hành | **0.4** |
 | `pricing` | Tăng giá vô lý, cước phí ẩn, chính sách giá gây bất lợi cho người dùng | **0.3** |
-| `other` | Thảo luận thông thường, cập nhật tính năng, sự kiện, giải đấu | **0.0** |
+| `financial_risk` | Thua lỗ nặng, mất thanh khoản, vỡ nợ trái phiếu, phá sản, hủy niêm yết | **0.8** |
 
 #### Quy tắc đa nhãn sang `severity_topic`
 
@@ -176,7 +176,7 @@ flowchart TD
 
 $$\text{severity\_topic} = \max\left(\{w_k \mid p_k \ge T_k\} \cup \{0\}\right)$$
 
-Trong đó $w_k$ là trọng số taxonomy trong bảng. Vì vậy nhãn `other` có thể được lưu để giải thích kết quả, nhưng luôn đóng góp $0$ vào `severity_topic` và CRS.
+Trong đó $w_k$ là trọng số taxonomy trong bảng (đều $> 0$ cho cả 12 nhóm khủng hoảng). Nếu không có nhãn nào vượt ngưỡng, tập nhãn kích hoạt là rỗng và `severity_topic = 0`.
 
 #### Đóng gói & Tối ưu hóa ONNX int8:
 Mô hình sau khi huấn luyện được xuất sang định dạng **ONNX** và áp dụng kỹ thuật lượng tử hóa động (**Dynamic Quantization int8**):

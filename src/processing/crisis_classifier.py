@@ -33,6 +33,9 @@ logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL_DIR = REPO_ROOT / "models" / "phase_b_domain"
+DEFAULT_BASELINE_DIR = REPO_ROOT / "models" / "baselines"
+
+SUPPORTED_BACKENDS = ("phobert", "tfidf_lr", "tfidf_svm", "tfidf_lgbm", "ensemble")
 
 ONNX_FILENAME = "crisis_model_int8.onnx"
 CONFIG_FILENAME = "phase_b_config.json"
@@ -64,7 +67,7 @@ DEFAULT_CRISIS_TYPES = (
     "product_quality",
     "customer_service",
     "pricing",
-    "other",
+    "financial_risk",
 )
 DEFAULT_SENTIMENT_MAP = {0: "negative", 1: "neutral", 2: "positive"}
 
@@ -321,7 +324,7 @@ class CrisisClassifier:
             emotion_probs={name: 0.0 for name in self.emotion_types},
             crisis_probs={name: 0.0 for name in self.crisis_types},
             top_emotion="neutral",
-            top_crisis="other",
+            top_crisis="none",
             model_version=self.model_version,
         )
 
@@ -413,7 +416,7 @@ class CrisisClassifier:
                     emotion_probs=emotions,
                     crisis_probs=crises,
                     top_emotion=max(emotions, key=emotions.get) if emotions else "neutral",
-                    top_crisis=max(crises, key=crises.get) if crises else "other",
+                    top_crisis=max(crises, key=crises.get) if crises else "none",
                     model_version=self.model_version,
                 )
 
@@ -423,18 +426,280 @@ class CrisisClassifier:
         return self.classify([text])[0]
 
 
-_classifier: Optional[CrisisClassifier] = None
+class ClassicalCrisisClassifier:
+    """Lazy joblib wrapper around classical TF-IDF + LR/SVM/LightGBM baselines.
+
+    Exposes the exact same ``classify`` / ``classify_one`` contract as
+    :class:`CrisisClassifier` so Spark, PostAnalyzer and CRS/BCI work unchanged.
+    """
+
+    def __init__(
+        self,
+        backend: str = "tfidf_lr",
+        model_dir: Optional[os.PathLike | str] = None,
+    ) -> None:
+        self.backend = backend.strip().lower()
+        self.model_dir = Path(model_dir) if model_dir else DEFAULT_BASELINE_DIR
+        self._artifact: Optional[Dict[str, object]] = None
+        self.sentiment_map: Dict[str, str] = {
+            str(k): v for k, v in DEFAULT_SENTIMENT_MAP.items()
+        }
+        self.emotion_types: tuple[str, ...] = DEFAULT_EMOTION_TYPES
+        self.crisis_types: tuple[str, ...] = DEFAULT_CRISIS_TYPES
+        self.model_version = f"baseline/{self.backend}"
+
+    @property
+    def artifact_path(self) -> Path:
+        return self.model_dir / f"{self.backend}.joblib"
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._artifact is not None
+
+    def close(self) -> None:
+        self._artifact = None
+
+    def _load(self) -> None:
+        if self._artifact is not None:
+            return
+        path = self.artifact_path
+        if not path.is_file():
+            raise ModelNotAvailableError(
+                f"Baseline model artifact not found: {path}. "
+                "Run: python scripts/train_nlp_baselines.py"
+            )
+        import joblib
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            data = joblib.load(path)
+        self._artifact = data
+        self.sentiment_map = {
+            str(k): str(v)
+            for k, v in (data.get("sentiment_map") or DEFAULT_SENTIMENT_MAP).items()
+        }
+        self.emotion_types = tuple(data.get("emotion_types") or DEFAULT_EMOTION_TYPES)
+        self.crisis_types = tuple(data.get("crisis_types") or DEFAULT_CRISIS_TYPES)
+        logger.info("Loaded classical baseline classifier %s from %s", self.model_version, path)
+
+    def _empty_result(self) -> ClassificationResult:
+        sentiment_probs = {name: 0.0 for name in self.sentiment_map.values()}
+        neutral = self.sentiment_map.get("1", "neutral")
+        sentiment_probs[neutral] = 1.0
+        return ClassificationResult(
+            sentiment_label=neutral,
+            sentiment_probs=sentiment_probs,
+            neg_prob=0.0,
+            emotion_probs={name: 0.0 for name in self.emotion_types},
+            crisis_probs={name: 0.0 for name in self.crisis_types},
+            top_emotion="neutral",
+            top_crisis="none",
+            model_version=self.model_version,
+        )
+
+    def classify(
+        self,
+        texts: Sequence[str],
+        *,
+        batch_size: int = 16,
+    ) -> List[ClassificationResult]:
+        if not texts:
+            return []
+        results: List[Optional[ClassificationResult]] = [None] * len(texts)
+        pending: List[int] = []
+        cleaned: List[str] = []
+        for idx, text in enumerate(texts):
+            value = "" if text is None else str(text).strip()
+            if value:
+                pending.append(idx)
+                cleaned.append(value)
+
+        if not pending:
+            return [self._empty_result() for _ in texts]
+
+        self._load()
+        assert self._artifact is not None
+        vectorizer = self._artifact["vectorizer"]
+        sent_model = self._artifact["sentiment_model"]
+        emo_model = self._artifact["emotion_model"]
+        crisis_model = self._artifact["crisis_model"]
+
+        X = vectorizer.transform(cleaned)
+        sentiment_probs = np.asarray(sent_model.predict_proba(X), dtype=np.float64)
+        emotion_probs = np.asarray(emo_model.predict_proba(X), dtype=np.float64)
+        crisis_probs = np.asarray(crisis_model.predict_proba(X), dtype=np.float64)
+
+        for offset, index in enumerate(pending):
+            label_idx = int(np.argmax(sentiment_probs[offset]))
+            label = self.sentiment_map.get(str(label_idx), "neutral")
+            s_map = {
+                self.sentiment_map.get(str(i), str(i)): float(sentiment_probs[offset][i])
+                for i in range(sentiment_probs.shape[1])
+            }
+            emotions = {
+                name: float(emotion_probs[offset][i])
+                for i, name in enumerate(self.emotion_types)
+                if i < emotion_probs.shape[1]
+            }
+            crises = {
+                name: float(crisis_probs[offset][i])
+                for i, name in enumerate(self.crisis_types)
+                if i < crisis_probs.shape[1]
+            }
+            results[index] = ClassificationResult(
+                sentiment_label=label,
+                sentiment_probs=s_map,
+                neg_prob=float(s_map.get("negative", 0.0)),
+                emotion_probs=emotions,
+                crisis_probs=crises,
+                top_emotion=max(emotions, key=emotions.get) if emotions else "neutral",
+                top_crisis=max(crises, key=crises.get) if crises else "other",
+                model_version=self.model_version,
+            )
+
+        return [item if item is not None else self._empty_result() for item in results]
+
+    def classify_one(self, text: str) -> ClassificationResult:
+        return self.classify([text])[0]
+
+
+class EnsembleCrisisClassifier:
+    """Weighted probability ensemble combining PhoBERT ONNX + a TF-IDF baseline."""
+
+    def __init__(
+        self,
+        phobert: Optional[CrisisClassifier] = None,
+        classical: Optional[ClassicalCrisisClassifier] = None,
+        *,
+        phobert_weight: float = 0.50,
+    ) -> None:
+        self.phobert = phobert or CrisisClassifier()
+        self.classical = classical or ClassicalCrisisClassifier(
+            backend=os.getenv("ENSEMBLE_CLASSICAL_BACKEND", "tfidf_lr")
+        )
+        self.phobert_weight = max(0.0, min(1.0, float(phobert_weight)))
+        self.model_dir = self.phobert.model_dir
+        self.model_version = (
+            f"ensemble(phobert={self.phobert_weight:.2f},"
+            f"{self.classical.backend}={1.0 - self.phobert_weight:.2f})"
+        )
+
+    @property
+    def is_loaded(self) -> bool:
+        return self.phobert.is_loaded and self.classical.is_loaded
+
+    def close(self) -> None:
+        self.phobert.close()
+        self.classical.close()
+
+    def classify(
+        self,
+        texts: Sequence[str],
+        *,
+        batch_size: int = 16,
+    ) -> List[ClassificationResult]:
+        if not texts:
+            return []
+        pb_results = self.phobert.classify(texts, batch_size=batch_size)
+        cl_results = self.classical.classify(texts, batch_size=batch_size)
+        w = self.phobert_weight
+        w_cl = 1.0 - w
+
+        blended: List[ClassificationResult] = []
+        for pb, cl in zip(pb_results, cl_results):
+            s_keys = list(pb.sentiment_probs.keys())
+            raw_s = {
+                k: w * pb.sentiment_probs.get(k, 0.0) + w_cl * cl.sentiment_probs.get(k, 0.0)
+                for k in s_keys
+            }
+            total_s = sum(raw_s.values())
+            s_probs = {k: (v / total_s if total_s > 0 else v) for k, v in raw_s.items()}
+            s_label = max(s_probs, key=s_probs.get) if s_probs else "neutral"
+
+            e_probs = {
+                k: w * pb.emotion_probs.get(k, 0.0) + w_cl * cl.emotion_probs.get(k, 0.0)
+                for k in pb.emotion_probs
+            }
+            c_probs = {
+                k: w * pb.crisis_probs.get(k, 0.0) + w_cl * cl.crisis_probs.get(k, 0.0)
+                for k in pb.crisis_probs
+            }
+            blended.append(
+                ClassificationResult(
+                    sentiment_label=s_label,
+                    sentiment_probs=s_probs,
+                    neg_prob=float(s_probs.get("negative", 0.0)),
+                    emotion_probs=e_probs,
+                    crisis_probs=c_probs,
+                    top_emotion=max(e_probs, key=e_probs.get) if e_probs else "neutral",
+                    top_crisis=max(c_probs, key=c_probs.get) if c_probs else "none",
+                    model_version=self.model_version,
+                )
+            )
+        return blended
+
+    def classify_one(self, text: str) -> ClassificationResult:
+        return self.classify([text])[0]
+
+
+_classifier: Optional[object] = None
+_classifier_key: Optional[tuple] = None
 
 
 def get_classifier(
     model_dir: Optional[os.PathLike | str] = None,
+    *,
+    backend: Optional[str] = None,
     **kwargs,
-) -> CrisisClassifier:
-    """Process-wide singleton, safe to reuse across Spark micro-batches."""
-    global _classifier
-    directory = Path(model_dir) if model_dir else Path(
+):
+    """Process-wide singleton, safe to reuse across Spark micro-batches.
+
+    Controlled by ``CLASSIFIER_BACKEND`` env var:
+      - ``phobert`` (default): Phase-B PhoBERT-base-v2 ONNX int8
+      - ``tfidf_lr`` | ``tfidf_svm`` | ``tfidf_lgbm``: classical TF-IDF baselines
+      - ``ensemble``: weighted blend of PhoBERT ONNX + TF-IDF baseline
+    """
+    global _classifier, _classifier_key
+    selected = (backend or os.getenv("CLASSIFIER_BACKEND") or "phobert").strip().lower()
+    if selected not in SUPPORTED_BACKENDS:
+        raise ValueError(
+            f"Unsupported CLASSIFIER_BACKEND={selected!r}. "
+            f"Expected one of {SUPPORTED_BACKENDS}."
+        )
+
+    if selected == "phobert":
+        directory = Path(model_dir) if model_dir else Path(
+            os.getenv("PHASE_B_MODEL_DIR") or DEFAULT_MODEL_DIR
+        )
+        key = (selected, directory)
+        if _classifier is None or _classifier_key != key:
+            _classifier = CrisisClassifier(directory, **kwargs)
+            _classifier_key = key
+        return _classifier
+
+    if selected in ("tfidf_lr", "tfidf_svm", "tfidf_lgbm"):
+        directory = Path(model_dir) if model_dir else Path(
+            os.getenv("BASELINE_MODEL_DIR") or DEFAULT_BASELINE_DIR
+        )
+        key = (selected, directory)
+        if _classifier is None or _classifier_key != key:
+            _classifier = ClassicalCrisisClassifier(selected, directory)
+            _classifier_key = key
+        return _classifier
+
+    # ensemble
+    pb_dir = Path(model_dir) if model_dir else Path(
         os.getenv("PHASE_B_MODEL_DIR") or DEFAULT_MODEL_DIR
     )
-    if _classifier is None or _classifier.model_dir != directory:
-        _classifier = CrisisClassifier(directory, **kwargs)
+    bl_dir = Path(os.getenv("BASELINE_MODEL_DIR") or DEFAULT_BASELINE_DIR)
+    cl_backend = os.getenv("ENSEMBLE_CLASSICAL_BACKEND", "tfidf_lr").strip().lower()
+    pb_weight = float(os.getenv("ENSEMBLE_PHOBERT_WEIGHT", "0.50"))
+    key = (selected, pb_dir, bl_dir, cl_backend, pb_weight)
+    if _classifier is None or _classifier_key != key:
+        _classifier = EnsembleCrisisClassifier(
+            phobert=CrisisClassifier(pb_dir, **kwargs),
+            classical=ClassicalCrisisClassifier(cl_backend, bl_dir),
+            phobert_weight=pb_weight,
+        )
+        _classifier_key = key
     return _classifier

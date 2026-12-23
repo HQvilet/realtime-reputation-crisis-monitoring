@@ -25,6 +25,31 @@ BCI_LEVEL_META: Dict[int, Tuple[str, str]] = {
     4: ("Khẩn cấp (Emergency)", "#7e22ce"),
 }
 
+CRISIS_TYPE_LABELS: Dict[str, str] = {
+    "product_safety": "An toàn sản phẩm",
+    "fraud": "Gian lận / Lừa đảo",
+    "data_breach": "Rò rỉ dữ liệu",
+    "legal": "Pháp lý / Kiện tụng",
+    "executive_scandal": "Bê bối lãnh đạo",
+    "discrimination": "Phân biệt đối xử",
+    "ethics_env": "Đạo đức & Môi trường",
+    "operational": "Vận hành / Sự cố hệ thống",
+    "product_quality": "Chất lượng sản phẩm",
+    "customer_service": "Chăm sóc khách hàng",
+    "pricing": "Giá cả / Phí dịch vụ",
+    "financial_risk": "Rủi ro tài chính",
+    "other": "Khác",
+    "none": "Chưa phân loại",
+}
+
+
+def format_crisis_type(code: str) -> str:
+    """Return a Vietnamese display label for a crisis taxonomy code."""
+    normalized = str(code or "").strip().lower()
+    if not normalized:
+        return ""
+    return CRISIS_TYPE_LABELS.get(normalized, code)
+
 
 def compute_since(range_label: str, *, now: Optional[datetime] = None) -> Optional[datetime]:
     """Convert a UI time-range label to a UTC lower-bound timestamp (or None)."""
@@ -297,17 +322,25 @@ def fetch_crisis_distribution(
         cur.execute(
             f"""
             SELECT
-                elem->>'type' AS crisis_label,
+                COALESCE(elem->>'type', elem->>'crisis_type') AS crisis_label,
                 COUNT(*)::int AS cnt
             FROM posts_scored ps,
                  LATERAL jsonb_array_elements(ps.crisis_type) AS elem
             {where_sql}
-            GROUP BY elem->>'type'
+            GROUP BY COALESCE(elem->>'type', elem->>'crisis_type')
             ORDER BY cnt DESC;
             """,
             tuple(params),
         )
-        return [{"crisis_type": str(r[0]), "count": int(r[1] or 0)} for r in cur.fetchall() if r[0]]
+        return [
+            {
+                "crisis_type": str(r[0]),
+                "crisis_label": format_crisis_type(str(r[0])),
+                "count": int(r[1] or 0),
+            }
+            for r in cur.fetchall()
+            if r[0]
+        ]
 
 
 def fetch_sentiment_distribution(
@@ -387,6 +420,7 @@ def fetch_scored_posts_with_entities(
     since: Optional[datetime] = None,
     platform: Optional[str] = None,
     sentiment: Optional[str] = None,
+    crisis_type: Optional[str] = None,
     min_crs: float = 0.0,
     max_crs: float = 100.0,
     search_text: Optional[str] = None,
@@ -409,6 +443,12 @@ def fetch_scored_posts_with_entities(
     if sentiment and sentiment != "ALL":
         clauses.append("COALESCE(ps.sentiment_label, 'neutral') = %s")
         params.append(sentiment)
+    if crisis_type and crisis_type != "ALL":
+        clauses.append(
+            "EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(ps.crisis_type, '[]'::jsonb)) AS elem "
+            "WHERE COALESCE(elem->>'type', elem->>'crisis_type') = %s)"
+        )
+        params.append(crisis_type)
 
     clauses.append("ps.crs >= %s AND ps.crs <= %s")
     params.extend([float(min_crs), float(max_crs)])
@@ -477,7 +517,7 @@ def fetch_scored_posts_with_entities(
             crisis_items = r[17] if isinstance(r[17], list) else []
             crisis_labels = ", ".join(
                 dict.fromkeys(
-                    str(c.get("type") or c.get("crisis_type") or "").strip()
+                    format_crisis_type(str(c.get("type") or c.get("crisis_type") or "").strip())
                     for c in crisis_items
                     if isinstance(c, dict) and str(c.get("type") or c.get("crisis_type") or "").strip()
                 )
@@ -557,6 +597,7 @@ def fetch_alerts(
                 "level": int(r[3] or 0),
                 "bci": round(float(r[4] or 0.0), 1),
                 "top_crisis_type": str(r[5] or ""),
+                "top_crisis_label": format_crisis_type(str(r[5] or "")),
                 "status": str(r[6] or "open"),
                 "summary": str(r[7] or ""),
                 "acknowledged_by": r[8] or "",

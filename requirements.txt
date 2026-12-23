@@ -28,4 +28,5 @@ plotly
 
 # Metrics / testing
 scikit-learn
+lightgbm
 pytest

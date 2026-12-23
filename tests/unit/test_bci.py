@@ -81,3 +81,40 @@ def test_single_isolated_negative_post_stays_normal_with_laplace_smoothing():
     assert res.bci < 25.0
     assert res.level == 0
     assert res.is_anomaly is False
+
+
+def test_signal_adaptive_bci_deduplicates_clusters_and_adapts_platforms():
+    baseline = BaselineStats(mean_vol=2.0, std_vol=2.0, mean_neg=0.1, std_neg=0.1)
+    # Syndicated news: 20 articles from only 2 unique story clusters on 1 active platform
+    res = compute_bci(
+        volume=20,
+        neg_share=0.8,
+        n_high=10,
+        max_crs=80.0,
+        unique_authors=20,
+        platform_count=1,
+        baseline=baseline,
+        unique_clusters=2,
+        high_risk_clusters=2,
+        active_platforms=1,
+    )
+    # effective_vol = 0.7*2 + 0.3*20 = 7.4 -> z = (7.4 - 2.0)/2.0 = 2.7 -> a_vol = 0.54
+    assert res.a_vol == pytest.approx(0.54)
+    # effective_n_high = 2 -> a_crit = 2/5 = 0.4
+    assert res.a_crit == pytest.approx(0.4)
+    # active_platforms=1 -> platform_ratio = 1.0 -> a_diff = 0.5*1.0 + 0.5*1.0 = 1.0
+    assert res.a_diff == pytest.approx(1.0)
+
+
+def test_signal_adaptive_bci_handles_missing_author_ids():
+    res = compute_bci(
+        volume=5,
+        neg_share=0.6,
+        n_high=1,
+        max_crs=72.0,
+        unique_authors=1,
+        platform_count=1,
+        active_platforms=1,
+        has_author_ids=False,
+    )
+    assert res.a_diff == pytest.approx(1.0)

@@ -1,0 +1,148 @@
+{
+  "guideline_version": "v1",
+  "method": "Cohen's kappa",
+  "num_annotators": 2,
+  "num_samples": 200,
+  "disagreements": 103,
+  "adjudication_file": "D:\\MonHoc\\Big Data\\Realtime Reputation & Crisis Monitoring\\data\\annotations\\adjudication_v1.csv",
+  "results": [
+    {
+      "task": "sentiment",
+      "label": "ALL_SENTIMENT",
+      "kappa": 0.6969,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "sentiment",
+      "label": "negative",
+      "kappa": 0.7623,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "sentiment",
+      "label": "neutral",
+      "kappa": 0.561,
+      "status": "CAN SUA GUIDELINE (<0.60)"
+    },
+    {
+      "task": "sentiment",
+      "label": "positive",
+      "kappa": 0.7639,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "emotion",
+      "label": "anger",
+      "kappa": 0.7191,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "emotion",
+      "label": "disgust",
+      "kappa": 0.7041,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "emotion",
+      "label": "fear",
+      "kappa": 0.7293,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "emotion",
+      "label": "sadness",
+      "kappa": 0.6328,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "emotion",
+      "label": "joy",
+      "kappa": 0.7908,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "emotion",
+      "label": "surprise",
+      "kappa": 0.5159,
+      "status": "CAN SUA GUIDELINE (<0.60)"
+    },
+    {
+      "task": "emotion",
+      "label": "neutral",
+      "kappa": 0.759,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "product_safety",
+      "kappa": 0.7619,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "fraud",
+      "kappa": 0.8176,
+      "status": "CAO (>=0.80)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "data_breach",
+      "kappa": 0.8282,
+      "status": "CAO (>=0.80)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "legal",
+      "kappa": 0.8459,
+      "status": "CAO (>=0.80)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "executive_scandal",
+      "kappa": 0.8698,
+      "status": "CAO (>=0.80)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "discrimination",
+      "kappa": 0.6616,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "ethics_env",
+      "kappa": 0.7398,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "operational",
+      "kappa": 0.7674,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "product_quality",
+      "kappa": 0.6599,
+      "status": "CHAP NHAN (0.60-0.79)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "customer_service",
+      "kappa": 0.0,
+      "status": "CAN SUA GUIDELINE (<0.60)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "pricing",
+      "kappa": 0.8864,
+      "status": "CAO (>=0.80)"
+    },
+    {
+      "task": "crisis_type",
+      "label": "financial_risk",
+      "kappa": 0.8616,
+      "status": "CAO (>=0.80)"
+    }
+  ]
+}

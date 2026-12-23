@@ -385,8 +385,8 @@ flowchart TB
 
 ## 10. Kết quả hiện trạng
 
-### 10.1. Chạy thử đầu-cuối với bộ dữ liệu tổng hợp tiếng Việt `llm_synthetic_posts_vi.jsonl` (PhoBERT + NER)
-> **Quy ước dữ liệu:** Các tập dữ liệu thuộc nguồn **BKAI** chỉ dùng cho bước **huấn luyện mô hình**; bộ dữ liệu tiếng Việt **`llm_synthetic_posts_vi.jsonl`** được sử dụng để chạy thử nghiệm luồng dữ liệu đầu-cuối.
+### 10.1. Chạy thử đầu-cuối với bộ dữ liệu tổng hợp tiếng Việt `test2.jsonl` (PhoBERT + NER)
+> **Quy ước dữ liệu:** Các tập dữ liệu thuộc nguồn **BKAI** chỉ dùng cho bước **huấn luyện mô hình**; bộ dữ liệu tiếng Việt **`test2.jsonl`** được sử dụng để chạy thử nghiệm luồng dữ liệu đầu-cuối.
 
 | Chỉ số | Kết quả |
 |:---|:---|
@@ -426,8 +426,9 @@ flowchart TB
 | **5. Vận hành hóa** | Cấu hình nguồn bằng JSON, xoay token, thu thập tuần tự liên tục, lưu trữ JSONL, CI |
 | **6. Trực quan** | Chuyển Grafana → Streamlit, thêm Human-in-the-Loop |
 | **7. Làm sạch phạm vi** | Bỏ `brand_query` khỏi liên kết; bỏ YouTube/TikTok |
-| **8. Dữ liệu thử nghiệm** | Notebook sinh dữ liệu tổng hợp đa nền tảng bằng LLM (`llm_synthetic_posts.jsonl`) |
+| **8. Dữ liệu thử nghiệm** | Dữ liệu tổng hợp đa nền tảng bằng LLM (`test2.jsonl`) và dữ liệu replay sự cố thật (`test1.jsonl`) |
 | **9. Danh mục tự mở rộng** | NER + LLM phát hiện & đăng ký thương hiệu mới (nhánh feature) |
+| **10. Đồng bộ & Kiểm định** | CRS/BCI thích ứng theo tín hiệu, Việt hóa & bộ lọc `crisis_type` trên Streamlit, sửa `alerts.top_crisis_type`, script huấn luyện local (`train_phobert_local.py`) và kiểm chứng IAA Cohen's/Fleiss' Kappa (`compute_iaa_kappa.py`) |
 
 **Một số quyết định đáng chú ý:**
 - *Bỏ hệ số phạt trùng lặp khỏi CRS:* hệ số phạt có thể làm chìm khủng hoảng thật khi nhiều người chia sẻ cùng nội dung; thay vào đó lưu cờ để lọc.

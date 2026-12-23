@@ -127,10 +127,11 @@ def _extract_top_crisis_and_posts(
             except json.JSONDecodeError:
                 ctypes = []
         for item in ctypes:
-            if isinstance(item, dict) and item.get("crisis_type"):
-                key = str(item["crisis_type"])
-                counts[key] = counts.get(key, 0) + 1
-    top_crisis = max(counts.items(), key=lambda kv: kv[1])[0] if counts else "other"
+            if isinstance(item, dict):
+                key = str(item.get("type") or item.get("crisis_type") or "").strip()
+                if key:
+                    counts[key] = counts.get(key, 0) + 1
+    top_crisis = max(counts.items(), key=lambda kv: kv[1])[0] if counts else "none"
     return top_crisis, top_post_ids
 
 

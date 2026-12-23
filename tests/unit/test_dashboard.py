@@ -11,7 +11,9 @@ from src.dashboard.queries import (
     choose_time_bucket,
     compute_since,
     fetch_alerts,
+    fetch_crisis_distribution,
     fetch_kpis,
+    format_crisis_type,
 )
 
 
@@ -98,6 +100,19 @@ def test_fetch_alerts_maps_rows():
     rows = fetch_alerts(conn, brand_id="vinfast", status="open")
     assert len(rows) == 1
     assert rows[0]["alert_id"] == "uuid-1"
+    assert rows[0]["top_crisis_label"] == "An toàn sản phẩm"
     assert rows[0]["level"] == 3
     assert rows[0]["bci"] == pytest.approx(74.2)
     assert rows[0]["status"] == "open"
+
+
+def test_format_crisis_type_and_distribution():
+    assert format_crisis_type("legal") == "Pháp lý / Kiện tụng"
+    assert format_crisis_type("financial_risk") == "Rủi ro tài chính"
+
+    conn = _FakeConn([[("legal", 5), ("fraud", 2)]])
+    dist = fetch_crisis_distribution(conn, brand_id="ALL")
+    assert dist == [
+        {"crisis_type": "legal", "crisis_label": "Pháp lý / Kiện tụng", "count": 5},
+        {"crisis_type": "fraud", "crisis_label": "Gian lận / Lừa đảo", "count": 2},
+    ]

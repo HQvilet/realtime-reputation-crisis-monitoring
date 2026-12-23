@@ -17,6 +17,7 @@ import streamlit as st
 
 from src.dashboard.queries import (
     BCI_LEVEL_META,
+    CRISIS_TYPE_LABELS,
     TIME_RANGE_HOURS,
     choose_time_bucket,
     compute_since,
@@ -30,6 +31,7 @@ from src.dashboard.queries import (
     fetch_scored_posts_with_entities,
     fetch_sentiment_distribution,
     fetch_volume_and_neg_timeseries,
+    format_crisis_type,
     open_connection,
     update_alert_feedback,
 )
@@ -51,7 +53,7 @@ def _render_posts_and_entities_screen(
     """Dedicated screen showing per-post scores and linked brands."""
     st.subheader("📝 Điểm số từng bài viết & Thương hiệu đã liên kết")
 
-    f1, f2, f3, f4, f5 = st.columns([1.0, 1.0, 1.3, 1.3, 0.8])
+    f1, f2, f3, f4, f5, f6 = st.columns([1.0, 1.0, 1.3, 1.3, 1.1, 0.8])
     with f1:
         platform_filter = st.selectbox(
             "Nền tảng",
@@ -65,8 +67,15 @@ def _render_posts_and_entities_screen(
             format_func=lambda x: "Tất cả" if x == "ALL" else x,
         )
     with f3:
-        crs_range = st.slider("Khoảng điểm CRS", min_value=0, max_value=100, value=(0, 100), step=5)
+        standard_crisis_keys = [k for k in CRISIS_TYPE_LABELS if k not in {"other", "none"}]
+        crisis_filter = st.selectbox(
+            "Loại khủng hoảng",
+            options=["ALL", *standard_crisis_keys],
+            format_func=lambda x: "Tất cả" if x == "ALL" else format_crisis_type(x),
+        )
     with f4:
+        crs_range = st.slider("Khoảng điểm CRS", min_value=0, max_value=100, value=(0, 100), step=5)
+    with f5:
         sort_by = st.selectbox(
             "Sắp xếp theo",
             options=["crs", "created_at", "link_confidence", "neg_prob"],
@@ -77,7 +86,7 @@ def _render_posts_and_entities_screen(
                 "neg_prob": "Neg prob cao nhất",
             }[k],
         )
-    with f5:
+    with f6:
         row_limit = st.selectbox("Số dòng", options=[50, 100, 200, 500], index=2)
 
     search_text = st.text_input(
@@ -91,6 +100,7 @@ def _render_posts_and_entities_screen(
         since=since,
         platform=None if platform_filter == "ALL" else platform_filter,
         sentiment=None if sentiment_filter == "ALL" else sentiment_filter,
+        crisis_type=None if crisis_filter == "ALL" else crisis_filter,
         min_crs=float(crs_range[0]),
         max_crs=float(crs_range[1]),
         search_text=search_text,
@@ -424,9 +434,9 @@ def _render_dashboard() -> None:
                 fig_crisis = px.bar(
                     df_crisis,
                     x="count",
-                    y="crisis_type",
+                    y="crisis_label",
                     orientation="h",
-                    labels={"count": "Số bài", "crisis_type": "Nhóm khủng hoảng"},
+                    labels={"count": "Số bài", "crisis_label": "Nhóm khủng hoảng"},
                     color_discrete_sequence=["#ea580c"],
                 )
                 fig_crisis.update_yaxes(categoryorder="total ascending")
@@ -503,7 +513,15 @@ def _render_dashboard() -> None:
         )
         if alerts:
             df_alerts = pd.DataFrame(alerts)
-            st.dataframe(df_alerts, width="stretch", hide_index=True)
+            st.dataframe(
+                df_alerts,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "top_crisis_type": "Mã khủng hoảng",
+                    "top_crisis_label": "Loại khủng hoảng chính",
+                },
+            )
 
             with st.expander("Cập nhật trạng thái / phản hồi cảnh báo (Human-in-the-Loop)"):
                 alert_ids = [a["alert_id"] for a in alerts]

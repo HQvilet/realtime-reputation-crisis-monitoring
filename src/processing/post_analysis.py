@@ -188,6 +188,13 @@ class PostAnalyzer:
         if not brand_ids and self.default_brand_id:
             brand_ids = [self.default_brand_id]
 
+        is_news_without_engagement = (
+            str(decoded.get("platform") or "").lower() == "news"
+            and likes == 0
+            and comments == 0
+            and shares == 0
+        )
+
         brand_crs: Dict[str, CRSResult] = {}
         for brand_id in brand_ids:
             bid = str(brand_id)
@@ -203,6 +210,7 @@ class PostAnalyzer:
                 engagement_norm=propagation.engagement_norm,
                 has_velocity=propagation.has_velocity,
                 has_acceleration=propagation.has_acceleration,
+                has_engagement=not is_news_without_engagement,
             )
 
         snapshot = {

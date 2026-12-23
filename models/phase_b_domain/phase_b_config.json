@@ -8,8 +8,22 @@
   "batch_size": 16,
   "lr_backbone": 1.5e-05,
   "lr_heads": 0.0003,
-  "best_val_avg_f1": 0.7006902125900805,
-  "best_crisis_threshold": 0.45,
+  "best_val_avg_f1": 0.7225500842150113,
+  "best_crisis_threshold": 0.6,
+  "best_crisis_per_class_f1": {
+    "product_safety": 0.5745,
+    "fraud": 0.8199,
+    "data_breach": 0.75,
+    "legal": 0.8676,
+    "executive_scandal": 0.6111,
+    "discrimination": 0.6471,
+    "ethics_env": 0.6667,
+    "operational": 0.6383,
+    "product_quality": 0.2857,
+    "customer_service": 0.6316,
+    "pricing": 0.65,
+    "financial_risk": 0.7719
+  },
   "sentiment_map": {
     "0": "negative",
     "1": "neutral",
@@ -36,7 +50,7 @@
     "product_quality",
     "customer_service",
     "pricing",
-    "other"
+    "financial_risk"
   ],
   "onnx_outputs": [
     "logits_sentiment",
@@ -47,75 +61,187 @@
   "training_history": [
     {
       "epoch": 1,
-      "loss": 1.6769872137478419,
-      "f1_sentiment": 0.765210355987055,
-      "f1_emotion": 0.5953455151959466,
-      "f1_crisis": 0.3039663649588554,
-      "crisis_threshold": 0.5,
-      "avg_f1": 0.5548407453806189
+      "loss": 1.6014413493020194,
+      "f1_sentiment": 0.797228523826211,
+      "f1_emotion": 0.5723026580312462,
+      "f1_crisis": 0.28753726057055246,
+      "crisis_threshold": 0.25,
+      "crisis_per_class_f1": {
+        "product_safety": 0.1602,
+        "fraud": 0.6338,
+        "data_breach": 0.6207,
+        "legal": 0.6977,
+        "executive_scandal": 0.2581,
+        "discrimination": 0.0784,
+        "ethics_env": 0.1701,
+        "operational": 0.2849,
+        "product_quality": 0.0533,
+        "customer_service": 0.1154,
+        "pricing": 0.1029,
+        "financial_risk": 0.275
+      },
+      "avg_f1": 0.5523561474760033
     },
     {
       "epoch": 2,
-      "loss": 1.2554827223018723,
-      "f1_sentiment": 0.7836927691834998,
-      "f1_emotion": 0.6436011108038716,
-      "f1_crisis": 0.4776276509478148,
-      "crisis_threshold": 0.6,
-      "avg_f1": 0.6349738436450622
+      "loss": 1.3723471189031795,
+      "f1_sentiment": 0.781370567417079,
+      "f1_emotion": 0.6382854499367908,
+      "f1_crisis": 0.4574754534159052,
+      "crisis_threshold": 0.45,
+      "crisis_per_class_f1": {
+        "product_safety": 0.4675,
+        "fraud": 0.7374,
+        "data_breach": 0.5,
+        "legal": 0.7982,
+        "executive_scandal": 0.4,
+        "discrimination": 0.3333,
+        "ethics_env": 0.3846,
+        "operational": 0.3036,
+        "product_quality": 0.2,
+        "customer_service": 0.4167,
+        "pricing": 0.3265,
+        "financial_risk": 0.6218
+      },
+      "avg_f1": 0.6257104902565916
     },
     {
       "epoch": 3,
-      "loss": 1.2495160394785356,
-      "f1_sentiment": 0.7811124154022289,
-      "f1_emotion": 0.6398947122802012,
-      "f1_crisis": 0.5341229167194271,
+      "loss": 1.3446206681582393,
+      "f1_sentiment": 0.7886306826548216,
+      "f1_emotion": 0.6527620554069442,
+      "f1_crisis": 0.5861747319049951,
       "crisis_threshold": 0.6,
-      "avg_f1": 0.6517100148006191
+      "crisis_per_class_f1": {
+        "product_safety": 0.5472,
+        "fraud": 0.8146,
+        "data_breach": 0.7143,
+        "legal": 0.8593,
+        "executive_scandal": 0.48,
+        "discrimination": 0.5143,
+        "ethics_env": 0.5,
+        "operational": 0.5333,
+        "product_quality": 0.303,
+        "customer_service": 0.48,
+        "pricing": 0.5946,
+        "financial_risk": 0.6935
+      },
+      "avg_f1": 0.6758558233222537
     },
     {
       "epoch": 4,
-      "loss": 1.3218791065167408,
-      "f1_sentiment": 0.7971017238481366,
-      "f1_emotion": 0.6652408866524118,
-      "f1_crisis": 0.5614467400107339,
+      "loss": 1.2929477022618663,
+      "f1_sentiment": 0.8105555885548631,
+      "f1_emotion": 0.6815293783004458,
+      "f1_crisis": 0.62565817963905,
       "crisis_threshold": 0.6,
-      "avg_f1": 0.6745964501704274
+      "crisis_per_class_f1": {
+        "product_safety": 0.5895,
+        "fraud": 0.8024,
+        "data_breach": 0.6977,
+        "legal": 0.8585,
+        "executive_scandal": 0.4783,
+        "discrimination": 0.6286,
+        "ethics_env": 0.6168,
+        "operational": 0.6122,
+        "product_quality": 0.303,
+        "customer_service": 0.5714,
+        "pricing": 0.6316,
+        "financial_risk": 0.7179
+      },
+      "avg_f1": 0.7059143821647863
     },
     {
       "epoch": 5,
-      "loss": 1.4723421846117293,
-      "f1_sentiment": 0.7922519361375281,
-      "f1_emotion": 0.7003989004966348,
-      "f1_crisis": 0.6017218138604558,
+      "loss": 1.250497039483518,
+      "f1_sentiment": 0.8107027998181019,
+      "f1_emotion": 0.7037051462821176,
+      "f1_crisis": 0.63431427913993,
       "crisis_threshold": 0.6,
-      "avg_f1": 0.6981242168315395
+      "crisis_per_class_f1": {
+        "product_safety": 0.5417,
+        "fraud": 0.8391,
+        "data_breach": 0.7143,
+        "legal": 0.8709,
+        "executive_scandal": 0.5854,
+        "discrimination": 0.5641,
+        "ethics_env": 0.6526,
+        "operational": 0.6423,
+        "product_quality": 0.2353,
+        "customer_service": 0.5455,
+        "pricing": 0.6829,
+        "financial_risk": 0.7377
+      },
+      "avg_f1": 0.7162407417467165
     },
     {
       "epoch": 6,
-      "loss": 1.47842680069865,
-      "f1_sentiment": 0.7862779877621401,
-      "f1_emotion": 0.6899885043401106,
-      "f1_crisis": 0.6168125424564168,
+      "loss": 1.317267191653349,
+      "f1_sentiment": 0.7986812854632053,
+      "f1_emotion": 0.7063524238221346,
+      "f1_crisis": 0.6473463231780681,
       "crisis_threshold": 0.6,
-      "avg_f1": 0.6976930115195558
+      "crisis_per_class_f1": {
+        "product_safety": 0.5895,
+        "fraud": 0.8364,
+        "data_breach": 0.7727,
+        "legal": 0.8607,
+        "executive_scandal": 0.6111,
+        "discrimination": 0.5789,
+        "ethics_env": 0.6526,
+        "operational": 0.6383,
+        "product_quality": 0.2703,
+        "customer_service": 0.5217,
+        "pricing": 0.6667,
+        "financial_risk": 0.7692
+      },
+      "avg_f1": 0.717460010821136
     },
     {
       "epoch": 7,
-      "loss": 1.4993179537812058,
-      "f1_sentiment": 0.8002000887954964,
-      "f1_emotion": 0.6860646153038813,
-      "f1_crisis": 0.6078390106065384,
-      "crisis_threshold": 0.55,
-      "avg_f1": 0.6980345715686388
+      "loss": 1.2814310789108276,
+      "f1_sentiment": 0.7943215382485439,
+      "f1_emotion": 0.7121596750235993,
+      "f1_crisis": 0.6525917069329038,
+      "crisis_threshold": 0.6,
+      "crisis_per_class_f1": {
+        "product_safety": 0.5745,
+        "fraud": 0.8235,
+        "data_breach": 0.8095,
+        "legal": 0.8689,
+        "executive_scandal": 0.5789,
+        "discrimination": 0.5789,
+        "ethics_env": 0.6744,
+        "operational": 0.6345,
+        "product_quality": 0.2857,
+        "customer_service": 0.6,
+        "pricing": 0.65,
+        "financial_risk": 0.7521
+      },
+      "avg_f1": 0.7196909734016823
     },
     {
       "epoch": 8,
-      "loss": 1.5127201408756024,
-      "f1_sentiment": 0.7994830536189235,
-      "f1_emotion": 0.69077796165797,
-      "f1_crisis": 0.611809622493348,
-      "crisis_threshold": 0.45,
-      "avg_f1": 0.7006902125900805
+      "loss": 1.2855104621575804,
+      "f1_sentiment": 0.7939412439387388,
+      "f1_emotion": 0.7141799710713659,
+      "f1_crisis": 0.6595290376349294,
+      "crisis_threshold": 0.6,
+      "crisis_per_class_f1": {
+        "product_safety": 0.5745,
+        "fraud": 0.8199,
+        "data_breach": 0.75,
+        "legal": 0.8676,
+        "executive_scandal": 0.6111,
+        "discrimination": 0.6471,
+        "ethics_env": 0.6667,
+        "operational": 0.6383,
+        "product_quality": 0.2857,
+        "customer_service": 0.6316,
+        "pricing": 0.65,
+        "financial_risk": 0.7719
+      },
+      "avg_f1": 0.7225500842150113
     }
   ]
 }

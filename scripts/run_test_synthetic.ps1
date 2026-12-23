@@ -1,15 +1,15 @@
 <#
 .SYNOPSIS
-    Run end-to-end test on llm_synthetic_posts.jsonl with Docker + NER enabled.
+    Run end-to-end test on test2.jsonl with Docker + NER enabled.
 
 .EXAMPLE
     .\scripts\run_test_synthetic.ps1
     .\scripts\run_test_synthetic.ps1 -ResetDb -Limit 50
-    .\scripts\run_test_synthetic.ps1 -InputFile "data/samples/llm_synthetic_posts_vi.jsonl" -ResetDb
+    .\scripts\run_test_synthetic.ps1 -InputFile "data/samples/test1.jsonl" -ResetDb
 #>
 
 param(
-    [string]$InputFile = "data/samples/llm_synthetic_posts.jsonl",
+    [string]$InputFile = "data/samples/test2.jsonl",
     [int]$Limit = 0,
     [switch]$ResetDb,
     [switch]$Build,

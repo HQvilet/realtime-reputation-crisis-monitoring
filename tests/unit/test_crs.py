@@ -22,7 +22,7 @@ def test_severity_weights_match_documented_taxonomy():
     assert len(CRISIS_TYPES) == 12
     assert SEVERITY_WEIGHTS["product_safety"] == 1.0
     assert SEVERITY_WEIGHTS["legal"] == 0.9
-    assert SEVERITY_WEIGHTS["other"] == 0.0
+    assert SEVERITY_WEIGHTS["financial_risk"] == 0.8
 
 
 def test_sensitive_labels_use_a_lower_threshold():
@@ -36,12 +36,12 @@ def test_activation_filters_below_threshold_and_sorts_by_weight():
         "product_safety": 0.10,
         "legal": 0.40,
         "pricing": 0.55,
-        "other": 0.99,
+        "financial_risk": 0.99,
     }
     activated = activate_crisis_types(
         probabilities, thresholds=resolve_thresholds(default=0.5, sensitive=0.35)
     )
-    assert [item.crisis_type for item in activated] == ["legal", "pricing", "other"]
+    assert [item.crisis_type for item in activated] == ["legal", "financial_risk", "pricing"]
     assert severity_topic(activated) == 0.9
     assert crisis_payload(activated)[0] == {"type": "legal", "prob": 0.4, "weight": 0.9}
 
@@ -148,3 +148,36 @@ def test_propagation_weight_redistribution_for_single_snapshot():
     )
     # P = 0.75 * 0.4 = 0.30 (ignores velocity_norm when has_velocity=False)
     assert engagement_only.propagation_risk == pytest.approx(0.30)
+
+
+def test_signal_adaptive_crs_for_news_without_engagement():
+    # Without engagement or story velocity, C and S are renormalized (5/6, 1/6)
+    res = compute_crs(
+        neg_prob=0.9,
+        anger_prob=0.8,
+        severity=0.8,
+        source_reach=0.9,
+        verified=True,
+        has_engagement=False,
+    )
+    # C = 0.5*0.9 + 0.2*0.8 + 0.3*0.8 = 0.85; S = 0.7*0.9 + 0.3*1.0 = 0.93
+    expected = 100.0 * ((0.50 / 0.60) * 0.85 + (0.10 / 0.60) * 0.93)
+    assert res.propagation_risk == pytest.approx(0.0)
+    assert res.crs == pytest.approx(expected, rel=1e-4)
+    assert res.crs > 70.0
+
+
+def test_signal_adaptive_crs_uses_story_velocity_and_source_tier():
+    res = compute_crs(
+        neg_prob=0.8,
+        severity=0.9,
+        source_tier=0.85,
+        verified=False,
+        has_engagement=False,
+        has_velocity=False,
+        has_story_velocity=True,
+        story_velocity_norm=0.7,
+    )
+    assert res.propagation_risk == pytest.approx(0.7)
+    assert res.hard_floor_applied is True
+    assert res.crs >= 70.0
